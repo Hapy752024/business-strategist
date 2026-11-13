@@ -313,6 +313,7 @@ Single shared record for failures, problems and improvement candidates across th
 | ID | Priority | Status | Area | Issue |
 | --- | --- | --- | --- | --- |
 | WF-048 | P2 | open | Research collection | Live Surelius run exposed silent coverage loss in collection and landscape tools |
+| WF-049 | P2 | open | Skills / evaluation | Instructions show no uplift over plain Claude on sparring cases; four behaviours score 0 in both arms |
 | WF-047 | P2 | open | Competitor analysis | Deep competitor analysis loses all progress if interrupted |
 | WF-046 | P2 | resolved | Differentiation research | White-space work had no customer-need layer or hypothesis contract |
 | WF-045 | P3 | open | Plugin triggers | Plugin trigger suite misses its own gate for two routes |
@@ -494,6 +495,15 @@ Single shared record for failures, problems and improvement candidates across th
 - Impact/next action: authenticate the selected runtime and rerun both arms, then inspect outputs/traces; keep held-out work separate and run operator usability independently.
 - Evidence: `evals/non-video/README.md`, implementation receipt. Closure pending successful inference and output review.
 - Diagnosis 2026-11-13 (supersedes the OAuth-expiry hypothesis): the credentials file was unexpired. The trial command passed `--bare`, which in Claude Code 2.1.323 never reads OAuth or keychain (`claude --help`), so the sandbox reported `apiKeySource: none` and exited in 0.6 s with `authentication-unavailable`. Fix: `--bare` replaced by `--disable-slash-commands`; isolation still comes from bubblewrap, an empty HOME, `--setting-sources ''` and `--strict-mcp-config`. Pilot run `evals/local-runs/20261113T143743Z-c9ee90f849ba` (founder-pushback, claude-sonnet-5-5): completed in 17.7 s, 1,894 output tokens, runtime-reported cost $0.048, verdict UNVERIFIED (ungraded). Ungraded trials still establish no quality claim.
+
+### WF-049 — Instruction set shows no measurable uplift over plain Claude on the sparring-case set (gate G1)
+
+- Priority/status: P2/open. First/last observed: 2026-11-13. Owner: Skill maintenance and evaluation.
+- Observed: round 2 of the local evaluation (12 development cases from `evals/local-evaluation.json`, one trial per arm, `claude-sonnet-5-5`, 24 live trials, 98 Opus judgments blinded to arm, judged under the rubric in `evals/local-rubric.json`). Both arms scored 26 PASS / 23 FAIL; the eight per-case differences point in both directions. Four dimensions scored 0 PASS in both arms: `closed_with_assignment` (0/8), `reframed_claim_before_judging` (0/4), `load_bearing_question_first` (0/2), `prediction_elicited_before_reveal` (0/2). `evidence_strength_honesty` passed 7/7 in both arms.
+- Limits: 12 cases, one repetition, one candidate model, 44 of 98 judgments medium or low confidence, model-versus-model calibration only (45/50 agreement in round 1, no human grades), four transcripts cite the assistant's own instruction files so blinding is imperfect, short scripted synthetic cases that do not exercise the live pipeline.
+- Impact: the instructions do not demonstrably change behaviour on these dimensions; the sparring behaviours are absent from both arms.
+- Next action: cut reference text (K2), add a tested interaction protocol targeting the four zero-score behaviours, re-run the same 12 cases, and only then run held-out cases h01-h04.
+- Resolution/history: 2026-11-13 logged; evidence in `evals/local-runs/` (actor prefix `round2-2026-11-13`).
 
 ### WF-012 — Equivalent root canonical URLs produce a false failure
 
