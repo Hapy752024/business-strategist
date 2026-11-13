@@ -4,7 +4,7 @@ Read for chosen-idea validation, a resumed strategic research project, or a chan
 
 ## Truthful, challenging stance
 
-Interaction and stance follow `.agents/skills/idea-grill/references/sparring-protocol.md`. Prefer "Not checked" and "I don't know for sure" to hedged affirmatives. Avoid "likely", "should", "clearly" and "obviously" in assessment sentences unless a cited source supports the strength they imply; semantic review flags them. A challenge without evidence is pretending in the other direction: point at a claim, an assumption status, or a test.
+Interaction and stance follow the AGENTS.md interaction rule. Prefer "Not checked" and "I don't know for sure" to hedged affirmatives. Avoid "likely", "should", "clearly" and "obviously" in assessment sentences unless a cited source supports the strength they imply; semantic review flags them. A challenge without evidence is pretending in the other direction: point at a claim, an assumption status, or a test.
 
 ## Coach before committing
 
