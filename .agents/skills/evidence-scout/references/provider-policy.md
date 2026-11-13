@@ -125,17 +125,9 @@ Use `default` first. Add `social` only when consumer, creator, trend, local comm
 - Use `scrapling` only after normal providers or crawl4ai are insufficient for a concrete source; do not add it to default runs.
 - Treat `scripts/validate_apis/run_all.py` as runtime truth for whether a provider currently works. `provider_doctor.py` may route families, but environment variables alone are not proof that an API endpoint is usable.
 
-## Sonar / App-Store Enrichment
+## Sonar and Competitor Monitoring
 
-Sonar is valuable for app-store keyword demand, app reviews, competitor app context, and revenue estimates, but it spends credits. Ask the user before running it unless they explicitly requested Sonar.
-
-## Competitor Monitoring (Separate Skill)
-
-Similarweb-style traffic actors are useful for web-first competitor monitoring, but traffic estimates and bounce rates are not proof of churn or demand.
-
-Google Maps actors are useful for local/physical markets, restaurants, retail, clinics, hospitality, property, and REIT-style research, but ratings and review counts are context unless repeated review text shows real pain.
-
-Do not use stock sentiment or Stocktwits actors for general market research unless the target segment is explicitly active traders, investors, or trading/investment-product users.
+See the `competitor-monitoring` skill. Sonar runs under the pre-authorized research spend policy above.
 
 ## Weak Evidence Rules
 
