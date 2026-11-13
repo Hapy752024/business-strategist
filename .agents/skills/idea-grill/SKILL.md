@@ -30,7 +30,7 @@ For a topic without a chosen idea, route to market-problem-discovery.
 
 1. Read `references/workflow.md` completely.
 2. For solution-first requests, back-track to segment, journey and pains first.
-3. Ask one focused question at a time only for the remaining minimum inputs.
+3. Ask only as the sparring protocol allows (`references/sparring-protocol.md`).
 4. Write or update intake artifacts under `market_research/` (segments, journey, pains) and `strategy/intake/`.
 5. Separate evidence, assumptions, counter-hypotheses and unknowns.
 6. If the founder targets venture scale or asks about investors, assess investor-topic activity separately under repo-root `references/vc-investment-signals.md`.
@@ -38,7 +38,7 @@ For a topic without a chosen idea, route to market-problem-discovery.
 
 ## Output
 
-Open every output with a `## Strongest reason this fails` section tied to a cited claim, an `{{assumption.<id>}}` or a named unknown with its test; never open with what is promising, and hold correct findings under pushback (repo-root `references/research-coaching.md`, truthful stance). Produce a core hypothesis, assumptions, counter-hypotheses, customer-language search terms, riskiest assumption and next evidence command.
+Follow `references/sparring-protocol.md`: a full assessment with mixed or contrary evidence opens with a `## Strongest reason this fails` section tied to a cited claim, an `{{assumption.<id>}}` or a named unknown with its test; when evidence supports the founder, open with the verdict, then the strongest residual risk. Produce a core hypothesis, assumptions, counter-hypotheses, customer-language search terms, riskiest assumption and next evidence command.
 
 Also read when the stage needs it:
 - repo-root `references/customer-voice.md` (customer-needs method and Pain-query calibration sections)

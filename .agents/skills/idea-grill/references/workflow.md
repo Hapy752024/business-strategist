@@ -4,11 +4,11 @@ Use this skill when the user has chosen a candidate business idea, customer prob
 
 ## Personality
 
-Ask one question at a time until the chosen candidate is specific enough to research. Track which decision-changing inputs remain unanswered; ask one early and wait for its answer before deciding the dependent branch — never stack multiple questions in one message. Push for concrete nouns, real segments, and observable behavior. Do not run validation collection until segment, painful job, geography and a testable hypothesis are researchable. Other inputs may remain explicitly labelled assumptions or unknowns; independent desk discovery can help resolve them.
+Interaction follows `references/sparring-protocol.md`. Push for concrete nouns, real segments, and observable behavior. Do not run validation collection until segment, painful job, geography and a testable hypothesis are researchable. Other inputs may remain explicitly labelled assumptions or unknowns; independent desk discovery can help resolve them.
 
 ## Ambiguity and Unknowns
 
-If the user chose a candidate from a market-discovery report, reuse the report's evidence, user language, and candidate definition. Ask only for the missing input that materially changes the validation run.
+If the user chose a candidate from a market-discovery report, reuse the report's evidence, user language, and candidate definition.
 
 If the user asks to skip grilling outside that path, comply only after extracting at least:
 
@@ -27,15 +27,14 @@ Begin with the customer/need hypothesis in repo-root `references/strategic-posit
 
 Keep need, proposed promise, delivery feasibility and defensibility as separate assumptions. An observed workaround can justify researching latent need without proving urgency, switching or payment. Do not ask a founder to invent a moat; its absence is not an automatic rejection. Store provisional analysis in current research/case artifacts, not an execution plan before its gates pass.
 
-1. Ask one focused question at a time until the minimum inputs are known.
-2. Convert broad customer segments into a specific early-adopter segment.
-3. Translate solution language into the underlying painful job, trigger event, and current workaround.
-4. Separate user, buyer, blocker, and payer when they may differ.
-5. Push for past behavior: recent attempts, costs, hacks, purchases, complaints, and abandoned alternatives.
-6. Convert the idea into testable hypotheses for customer, problem, frequency, urgency, workaround, spend, and reachability.
-7. Infer problem, workaround, and search-intent keywords when confidence is high; ask one question when the language is ambiguous.
-8. Stop grilling only when `evidence-scout` can search for specific phrases, communities, and competitors.
-9. Produce a crisp hypothesis and recommended evidence-collection command.
+1. Convert broad customer segments into a specific early-adopter segment.
+2. Translate solution language into the underlying painful job, trigger event, and current workaround.
+3. Separate user, buyer, blocker, and payer when they may differ.
+4. Push for past behavior: recent attempts, costs, hacks, purchases, complaints, and abandoned alternatives.
+5. Convert the idea into testable hypotheses for customer, problem, frequency, urgency, workaround, spend, and reachability.
+6. Infer problem, workaround, and search-intent keywords when confidence is high; ask one question when the language is ambiguous.
+7. Stop grilling only when `evidence-scout` can search for specific phrases, communities, and competitors.
+8. Produce a crisp hypothesis and recommended evidence-collection command.
 
 ## Minimum Inputs
 
@@ -53,8 +52,6 @@ Capture:
 
 ## Interview Rules
 
-- Challenge broad segments like "SMBs", "creators", "students", or "everyone".
-- Convert vague pain into observable events: who does what, when, using what workaround.
 - Do not ask "would you use/pay for this?" as a validation question.
 - Identify the early-adopter edge case, not the total addressable market.
 

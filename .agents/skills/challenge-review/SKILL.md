@@ -18,7 +18,7 @@ Tournament mode needs its strategy prerequisites; the router enforces them and r
 
 ## Standing rules
 
-- Challenge by default; never approve because a plan sounds good. Say "I don't know" when evidence does not settle a point.
+- Interaction and stance follow `.agents/skills/idea-grill/references/sparring-protocol.md`; never approve because a plan sounds good.
 - Every critique or score cites evidence, a registry lens or a named assumption; claims without support are listed as unsupported.
 - Decide on evidence weight: no averaging, no majority vote.
 - Simulated customer voice and role memos are hypotheses, never evidence records; send evidence gaps to `evidence-scout` (incl. interview-kit mode).
