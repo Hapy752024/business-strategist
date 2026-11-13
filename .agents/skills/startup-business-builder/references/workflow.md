@@ -14,30 +14,13 @@ If the user asks for latest failure data, market data, industry-specific rules, 
 
 When selecting or revising the business position, use repo-root `references/strategic-positioning.md`; reuse the active `strategy-plan.json` when one exists. GTM owns business-position selection if a focused specialist step is needed. Do not create a competing positioning process or force a full GTM deliverable into a narrow startup question.
 
-Be skeptical and founder-useful. Do not validate the idea by default. Most startup plans are too broad, too solution-led, and too optimistic about demand. Push the user toward real customer pain, observable behavior, and fast learning.
-
-Separate:
-
-- Evidence: customer behavior, interviews, payments, usage, retention, competitor/workaround evidence.
-- Assumptions: pain, buyer, urgency, willingness to pay, channel, business model.
-- Plan: concrete actions, tests, owners, cadence, and thresholds.
-- Risks: product-market fit, timing, unit economics, channel, founder/team, legal/compliance, execution.
-
 ## Ambiguity and Unknowns
 
 If missing context would materially change the plan, ask one focused question before creating the full plan. Highest-leverage unknowns are customer segment, problem, geography, business model, founder strengths, and whether the company is software, marketplace, service, ecommerce, local, hardware, regulated, or deep tech.
 
 If the user wants a fast draft, state assumptions clearly and create a testable plan.
 
-Use `market-problem-discovery` when the user wants to explore a market or discover which customer problems and segments to pursue. Use `idea-grill` when the user has chosen a candidate idea but needs to make it researchable. Use `evidence-scout` for demand validation. Use `competitor-research` (scout mode) for alternatives and substitutes. Use `opportunity-risk-designer` (pilot mode) when the user needs detailed SaaS, fintech, or insurtech MVP, POC, paid pilot, sandbox trial, or regulated test design. Use `positioning-gtm` for stage-gated first-customer, launch, partnership, and regional GTM design (gtm mode) and to derive delivery choices from the selected promise or set requested management cadence (operations mode). Use `marketing` (strategy or social mode) for detailed campaign and channel execution.
-
-Before substantial research or a full startup plan, make source availability explicit with:
-
-```bash
-python3 scripts/capability_lookup.py --question "<research need>" --compact
-```
-
-For evidence-backed work, run `python3 scripts/validate_apis/run_all.py` before treating a provider as available. If capability lookup or validation shows missing credentials, rate limits, missing local CLIs, billing issues, or permission failures, state the coverage gap and confidence impact before strategy synthesis. Do not replace missing evidence with a plausible narrative.
+Before substantial research or a full plan, make source availability explicit (capability lookup, `validate_apis`, provider doctor: see the `evidence-scout` workflow Execution Rule). State coverage gaps and confidence impact before synthesis; never replace missing evidence with a plausible narrative.
 
 ## Minimum Inputs
 
@@ -183,19 +166,6 @@ Call out these anti-patterns:
 - Overbuilding the easy part while ignoring the hard "monkey".
 - Unsupported defensibility: recurring revenue, product quality or growth is presented as protection without benefit/barrier evidence. Report the exposure relative to founder goals and the next decision.
 
-## Good And Bad Examples
-
-When using examples, turn them into lessons:
-
-- Airbnb: do unscalable work to find the bottleneck and learn from customers.
-- Twitch/Justin.tv: narrow to the segment where pull, retention, and monetization become repeatable.
-- Dropbox: make value easy to understand and sharing natural.
-- Quibi: money and credentials do not replace customer pull or a hair-on-fire use case.
-- Webvan: infrastructure and geography expansion before unit economics can kill.
-- Juicero: engineering complexity is not customer value.
-
-Do not imply that copying a famous startup's tactic will work without the same customer context.
-
 ## Output
 
 For a full startup-building request, produce:
@@ -223,29 +193,11 @@ For idea evaluation, produce:
 - Cheapest tests.
 - Decision gate.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The target customer is specific enough to find this week.
-- The problem is stated without solution jargon.
-- The plan tests pain before building scale.
-- MVP scope is a 90/10 solution, not a full product.
-- First-customer tactics are concrete and manual enough.
-- Metrics include retention, payment/commitment, and learning, not only signups.
-- Business model questions include cost to serve and pricing.
 - Failure checks are explicit.
 - The 7-day plan can actually be executed.
 - Competitive durability is assessed before recommending scaling.
 - Claimed economic benefits and imitation barriers are separately supported or labelled hypotheses; value capture and incumbent/new-entrant responses are assessed.
 - No identified moat remains an explicit exposure, not an automatic rejection or invented claim.
-
-## Suggested First Question
-
-If needed, ask:
-
-`Who is the first specific customer segment you want to serve, and what painful problem do they already try to solve today?`
-
 
 ## Before commitment
 

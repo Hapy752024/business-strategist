@@ -14,10 +14,6 @@ A case study is useful only when it produces testable lessons for the user's con
 
 If the user asks for current, recent, latest, financial, legal, leadership, market-share, pricing, or company-status facts, search the web before answering. Prefer primary sources: annual reports, shareholder letters, official company pages, filings, bankruptcy documents, court records, credible journalism, HBR, McKinsey, BLS, and academic sources.
 
-## Ambiguity and Unknowns
-
-If the company, time period, geography, industry, or lesson target is unclear enough to change the analysis, ask one focused question.
-
 If the user wants broad examples, choose a balanced set:
 
 - 2-3 successful companies.
@@ -81,16 +77,6 @@ Look for:
 
 Avoid claiming a failure was obvious at the time unless contemporary evidence shows it.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- Success or failure is not reduced to one simplistic cause.
-- The analysis distinguishes management, marketing, operations, timing, and capital factors.
-- Failed-company lessons do not become generic fearmongering.
-- Successful-company lessons are scaled down for the user's likely resources.
-- The output includes practical actions or questions, not just history.
-
 ## Output
 
 For each company, produce:
@@ -127,9 +113,3 @@ Translate case lessons into the user's context:
 - Regulatory/trust risk.
 
 If the user has not provided their company context, give general lessons and state what would change after knowing stage, customer, and business model.
-
-## Suggested First Question
-
-If needed, ask:
-
-`Are you looking for general lessons, or should I apply the cases to a specific company idea or business you are building?`

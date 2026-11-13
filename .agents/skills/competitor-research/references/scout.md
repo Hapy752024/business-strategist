@@ -74,14 +74,6 @@ Prefer structured page evidence over domain memory when possible: homepage vs ar
 
 Keep entity classification separate from source-page classification. `entity_type_hint` describes the business/entity; `source_page_type_hint` describes the discovered page evidence, such as `product_or_comparison_page`, `product_or_homepage_candidate`, `blog_or_resource_page`, or `adjacent_app_homepage`. A real broker found via a blog page is still a broker, but the page evidence is weaker than a product/quote page.
 
-When changing competitor classification logic, run:
-
-```bash
-python3 -m pytest -q tests/evidence_scout/test_classification.py
-```
-
-The tests include known-competitor noise rejection, entity/page separation, and broad insurance-app classification.
-
 Use a competitor-array frame:
 
 - Define the category/job and customer segment in one sentence.
@@ -119,13 +111,3 @@ Report:
 `competitors.json` arrays are lane-aware: preserve legacy fields while adding `primary_lane`, `competitive_role` and `inspiration_roles`.
 
 Recommended first question after competitor discovery: `Which candidate do you most want to understand as a threat or positioning reference?`
-
-## Quality Checklist
-
-Before finalizing, check:
-
-- The category/job and customer segment are specific enough for classification.
-- Known competitors supplied by the user are included or explicitly marked unverified.
-- Search-result candidates are not treated as competitors without supporting page evidence.
-- Editorial, affiliate, directory, review, and app-store pages are not mislabeled as direct competitors.
-- False positives and uncertain candidates are explicitly labeled.

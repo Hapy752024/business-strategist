@@ -76,7 +76,3 @@ python3 scripts/brand/validate_business_to_brand_handoff.py <new-snapshot.json> 
 ```
 
 Run the source check before downstream generation/review. If a source changed or cannot be checked, report the affected work and refresh through the existing handoff workflow; do not overwrite the old snapshot. Missing provenance remains unresolved. Explicitly provisional work may proceed with its limitations, but cannot be called validated positioning.
-
-Method extensions checked 17 September 2026: [Speedwell operating choices](https://www.speedwellmemos.com/p/meta-optimizations-knowing-when-a), [Operating Model Canvas](https://operatingmodelcanvas.com/), [Helmer](https://7powers.com/); they inform the questions above, not universal laws.
-
-Sources (accessed 6 September 2026; undated): [HBS distinctive value chain](https://www.isc.hbs.edu/strategy/creating-a-successful-strategy/Pages/distinctive-value-chain.aspx) connects customer value to differentiated activities; [HBS activity fit](https://www.isc.hbs.edu/strategy/creating-a-successful-strategy/Pages/fit-across-the-value-chain.aspx) explains reinforcement among activities. The workflow and record conventions here are project design decisions.

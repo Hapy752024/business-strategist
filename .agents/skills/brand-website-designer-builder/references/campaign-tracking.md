@@ -28,7 +28,7 @@ Create a project-owned measurement-plan.json or table: canonical event, trigger,
 
 Define UTM naming and approved click-ID handling, first/last touch choice, attribution windows, timezone/currency, bot/internal/QA exclusions and anonymous-to-known identity policy. Avoid duplicate SPA pageviews by choosing automatic OR manual navigation capture. A user refusing measurement is absent from tracked cohorts; report coverage/bias, not invented attribution.
 
-For Meta Pixel+CAPI dual delivery use the same destination and exact event name, with browser `eventID` equal to server `event_id` for the same outcome, preserving the original event time and required source URL/action_source. TikTok Pixel/Events API use matching `event` and `event_id` for overlapping actions; verify the selected data source and current timing rules. Later qualification or sale milestones are new business occurrences, not retries of the initial lead. CAPI retries must be bounded and idempotent; validate actual Events Manager deduplication. Hashing personal fields does not anonymize them. For GA4 and Google Ads use documented destination-specific transaction/dedup rules; do not assume Meta event_id semantics apply everywhere. PostHog destination filtering must require the right consent, not merely the existence of a product analytics event.
+Meta, TikTok, GA4 and Google Ads deduplication rules: repo-root `references/journey-activation-and-measurement.md`, sections 4-5. Hashing personal fields does not anonymize them; validate actual deduplication in the destination's diagnostics.
 
 ## Tests and connection proof
 
@@ -38,7 +38,7 @@ Then use authorized GA4 DebugView/Realtime, Google Tag Assistant Preview and Met
 
 For reports reconcile spend imports and event totals across platforms, date ranges/currency/attribution windows and consent coverage. Cross-platform counts differ by design; do not add attributed conversions together as unique sales. Record observable discrepancies and latency. An account connection or ROAS dashboard does not prove causal campaign uplift. A/B causal analysis follows experimentation.md.
 
-Sources checked 2026-09-14: [Google consent](https://developers.google.com/tag-platform/security/guides/consent), [GA4 events](https://developers.google.com/analytics/devguides/collection/ga4/events), [GA4 validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events), [PostHog pipelines](https://posthog.com/docs/cdp), [PostHog Meta destination source](https://github.com/PostHog/posthog.com/blob/master/contents/docs/cdp/destinations/meta-ads.md). Follow-up 2026-10-24: official Meta deduplication documentation was retrieved via Firecrawl; the current rule and dated source are in repo-root `references/journey-activation-and-measurement.md`. Recheck the active API and permissions at implementation. No accounts or live tracking connected here.
+Recheck the active API and permissions at implementation; the current Meta deduplication rule and dated source are in repo-root `references/journey-activation-and-measurement.md`. No accounts or live tracking connected here.
 
 
 ## Robust server-side delivery (when selected)

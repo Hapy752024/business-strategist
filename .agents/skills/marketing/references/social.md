@@ -16,13 +16,6 @@ If the user asks for latest platform-specific specs, ad formats, targeting featu
 
 Be practical and skeptical. Do not assume social media activity equals business progress. Do not recommend posting everywhere. Do not recommend paid spend until the audience, offer, conversion path, creative testing plan, and success threshold are clear.
 
-Separate:
-
-- Evidence: current assets, customer language, analytics, past campaign data, competitor examples, platform docs.
-- Assumptions: audience, channel behavior, creative angle, offer, conversion path.
-- Plan: concrete actions, owners, cadence, budget, and thresholds.
-- Risks: brand safety, claims, cultural context, compliance, privacy, accessibility, and creative fatigue.
-
 ## Sequencing Gate
 
 Before building any paid-scale plan, apply the sequencing rule from the cross-skill evidence registry (`references/evidence-registry.md` at repo root): manual learning → retained-value proof → one repeatable acquisition motion → broader marketing scale.
@@ -33,11 +26,7 @@ If no retained-value evidence exists, do not produce a scale plan. Produce a cap
 
 ## Ambiguity and Unknowns
 
-If missing information would materially change the plan, ask one focused question before creating the full plan. Highest-leverage unknowns are target customer, offer, business goal, geography/language, budget, existing channels, and whether the plan is B2B, B2C, local, ecommerce, SaaS, marketplace, service, or creator-led.
-
-If the user wants a fast draft, state assumptions clearly and create a testable plan that can be refined.
-
-If the user is still exploring which customer problem or segment to pursue, use `market-problem-discovery` before planning channels. For unsupported demand claims about a chosen candidate, use `idea-grill` and `evidence-scout`. For competitor positioning or channel examples, use `competitor-research` (scout and teardown modes). For broader marketing strategy, use strategy mode (route `marketing-strategy`). For consumer services that are regulated, data-sensitive, or hard to reverse, challenge the offer and message with `challenge-review` (customer-perspective mode) before committing creative and spend.
+If missing information would materially change the plan, ask one focused question; otherwise state assumptions and create a testable plan. Cross-skill routing follows the router (`business-strategist`).
 
 ## Minimum Inputs
 
@@ -194,15 +183,6 @@ Before recommending publication or launch, check:
 - Are privacy and consent handled for UGC, customer data, tracking, and retargeting?
 - Is there a crisis response owner if the campaign receives backlash?
 
-## Good And Bad Examples
-
-When the user asks for examples, present them as reusable mechanics:
-
-- Good example mechanics: personalized shareability, distinctive brand asset, native platform behavior, useful thought leadership, community participation, proof-led conversion.
-- Bad example mechanics: tone-deaf cultural borrowing, context-dependent shock copy, trend-jacking without brand permission, unsupported claims, vanity metrics, over-polished content on native platforms, paid spend before offer validation.
-
-Do not advise copying another brand's tone unless the user's brand has permission to behave that way.
-
 ## Output
 
 For a full plan, produce:
@@ -224,30 +204,6 @@ For a full plan, produce:
 - 30/60/90-day roadmap.
 
 For a narrower request, produce the relevant slice but keep the same evidence, measurement, and risk discipline.
-
-## Quality Checklist
-
-Before finalizing, check:
-
-- The plan starts from business objective and audience, not platform preference.
-- Each recommended channel has a role, content requirement, and KPI.
-- Each recommended channel also has a conversion bridge, source-cohort metric, and stop rule; deferred channels are named.
-- Founder examples include prerequisites and transfer limits rather than copyable surface tactics.
-- Product/referral/community loops prove value before invitation and include retained-economics, abuse, and compliance gates.
-- The content pillars connect to pain, proof, objections, desire, or identity.
-- The plan includes a feasible cadence based on team capacity.
-- Paid spend has a conversion path, creative test plan, and stop/scale threshold.
-- Traction claims were classified against the weak-evidence list; a scale plan was only produced when retained-value evidence exists.
-- Metrics distinguish attention from business impact.
-- Risk review catches cultural, legal, claim, privacy, and accessibility issues.
-- Review/testimonial tactics meet authenticity and disclosure rules; fees, cancellation, and refund terms are clear in ads and landing pages; high-risk service creative carries uncertainty reducers, not just lifestyle promises.
-- Next actions are specific enough to execute this week.
-
-## Suggested First Question
-
-If needed, ask:
-
-`What is the primary business outcome this social/digital plan must drive in the next 90 days: awareness, qualified leads, sales/bookings, retention, or community?`
 
 Every planned asset is one content brief validated against `schemas/content-brief.schema.json` and stored under `marketing/briefs/<brief_id>.json` with a Markdown twin from `templates/project/content-brief.md`. A calendar is a list of brief IDs with publish windows. Do not deliver post ideas without a brief.
 
