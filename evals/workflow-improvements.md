@@ -345,7 +345,7 @@ Single shared record for failures, problems and improvement candidates across th
 | WF-008 | P3 | resolved | Skill maintenance | Three existing skill entries exceed line budget |
 | WF-009 | P3 | open | Review tooling | Provider/model identity diagnostic needs verification |
 | WF-010 | P1 | resolved | Non-video contracts | Retry, preservation and audience gaps fixed |
-| WF-011 | P3 | open | Model evaluation | Expired OAuth prevents live trials |
+| WF-011 | P3 | in_progress | Model evaluation | `--bare` blocked OAuth in live trials; fixed 2026-11-13, pilot ran, quality still ungraded |
 | WF-012 | P2 | resolved | SEO audit | Equivalent root canonical URLs produce a false failure |
 | WF-014 | P2 | resolved | Skill imports | Copied app-specific skills bypass catalog and context boundaries |
 | WF-015 | P2 | resolved | Website QA | Passing contract tests miss checker and offer-scope inconsistencies |
@@ -493,6 +493,7 @@ Single shared record for failures, problems and improvement candidates across th
 - Observed: five development current-arm trials exited before inference with expired OAuth session that could not refresh; zero output tokens. No quality score produced. Cause: reported authentication failure; no provider diagnosis attempted.
 - Impact/next action: authenticate the selected runtime and rerun both arms, then inspect outputs/traces; keep held-out work separate and run operator usability independently.
 - Evidence: `evals/non-video/README.md`, implementation receipt. Closure pending successful inference and output review.
+- Diagnosis 2026-11-13 (supersedes the OAuth-expiry hypothesis): the credentials file was unexpired. The trial command passed `--bare`, which in Claude Code 2.1.323 never reads OAuth or keychain (`claude --help`), so the sandbox reported `apiKeySource: none` and exited in 0.6 s with `authentication-unavailable`. Fix: `--bare` replaced by `--disable-slash-commands`; isolation still comes from bubblewrap, an empty HOME, `--setting-sources ''` and `--strict-mcp-config`. Pilot run `evals/local-runs/20261113T143743Z-c9ee90f849ba` (founder-pushback, claude-sonnet-5-5): completed in 17.7 s, 1,894 output tokens, runtime-reported cost $0.048, verdict UNVERIFIED (ungraded). Ungraded trials still establish no quality claim.
 
 ### WF-012 — Equivalent root canonical URLs produce a false failure
 

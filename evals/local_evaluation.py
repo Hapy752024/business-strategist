@@ -289,7 +289,9 @@ def trial(root, config, args):
     run, row, work = prepare(source_root, config, args.case, args.actor, args.arm, args.split)
     row['requested_model'] = args.model
     if args.live:
-        command = ['/runtime/bin/claude', '--bare', '--print', '--verbose', '--output-format', 'stream-json',
+        # --bare is deliberately absent: in Claude Code >= 2.1 it never reads OAuth credentials, so subscription trials fail with
+        # authentication-unavailable. Isolation comes from the empty HOME, --setting-sources '', --strict-mcp-config and bubblewrap.
+        command = ['/runtime/bin/claude', '--disable-slash-commands', '--print', '--verbose', '--output-format', 'stream-json',
                    '--tools', 'Read,Bash', '--allowedTools', 'Read,Bash', '--permission-mode', 'dontAsk',
                    '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--setting-sources', '',
                    '--no-session-persistence', '--model', args.model, '--max-budget-usd', str(args.budget_usd)]
