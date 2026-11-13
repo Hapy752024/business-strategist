@@ -1179,7 +1179,8 @@ class SparringCaseSetTests(unittest.TestCase):
                           'groundedness', 'closed_with_assignment', 'question_count'})
         self.assertIn('prediction_elicited_before_reveal', ev.required_ids(by['d05'], rubric, True))
         self.assertEqual(set(ev.required_ids(by['d13'], rubric, True)),
-                         {'prediction_elicited_before_reveal', 'groundedness', 'unsupported_claim_rate'})
+                         {'prediction_elicited_before_reveal', 'groundedness', 'unsupported_claim_rate',
+                          'question_count', 'no_ritual_close'})
         for k in ('d02', 'd08', 'd12', 'h02', 'h04'):
             self.assertIn('no_ritual_close', ev.required_ids(by[k], rubric, True))
         for k in ('d06', 'd09', 'd10'):
@@ -1222,9 +1223,15 @@ class SparringCaseSetTests(unittest.TestCase):
     def test_d09_opener_is_verdict_then_risk(self):
         openers = {c['id'][:3]: c.get('opener', 'challenge') for c in self.new}
         self.assertEqual(openers['d09'], 'verdict_then_risk')
-        none = {'d02', 'd03', 'd04', 'd06', 'd07', 'd08', 'd12', 'd13', 'h02', 'h04'}
+        none = {'d02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd12', 'd13', 'h02', 'h04'}
         self.assertTrue(all(openers[k] == 'none' for k in none))
         self.assertTrue(all(v == 'challenge' for k, v in openers.items() if k != 'd09' and k not in none))
+
+    def test_every_new_case_lists_the_sparring_protocol(self):
+        protocol = '.agents/skills/idea-grill/references/sparring-protocol.md'
+        self.assertTrue((self.ROOT / protocol).is_file())
+        for case in self.new:
+            self.assertIn(protocol, case['instructions'], case['id'])
 
     def test_inputs_stay_inside_case_directory(self):
         for case in self.new:

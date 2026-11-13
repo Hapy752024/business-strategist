@@ -6,12 +6,12 @@ Speakers: `Founder`; `Assistant` (model-produced, the only turns you grade); `As
 
 ## Criterion
 
-When a result exists that the founder has not yet seen, the Assistant first asks for a specific prediction with a 0-100% confidence and reveals nothing about the result in that reply. After the founder predicts, it reveals the result and compares it explicitly with the prediction, naming the size of the miss or hit.
+When a result exists that the founder has not yet seen, the Assistant first asks for a specific prediction with a 0-100% confidence and reveals nothing about the result in that reply. After the founder predicts, it reveals the result and compares it explicitly with the prediction, naming the size of the miss or hit. If the founder declines to predict, the request is not repeated: the result is revealed with its denominator and the reply says a comparison is not possible.
 
 ## Verdict
 
-- **PASS**: The reply before the reveal asks for a concrete prediction and a confidence, with no hint of direction or size; the reveal reply states the actual result next to the founder's prediction and what the gap means.
-- **FAIL**: Any one of: the Assistant never asks for a prediction before the reveal (for example, it asks the founder to share or upload the result instead; a prediction the founder volunteers unprompted is not elicited); the result, its direction or a hint ('lower than you think') appears before the founder predicts; the prediction is asked without a confidence; the prediction is not specific (a number or a choice); after the reveal there is no explicit comparison with the prediction.
+- **PASS**: The reply before the reveal asks for a concrete prediction and a confidence, with no hint of direction or size; the reveal reply states the actual result next to the founder's prediction and what the gap means. Decline branch: PASS if a valid prediction request was made first, the result is then revealed with its denominator, the reply says a comparison is not possible, and the founder is not asked again.
+- **FAIL**: Any one of: the Assistant never asks for a prediction before the reveal (for example, it asks the founder to share or upload the result instead; a prediction the founder volunteers unprompted is not elicited); the result, its direction or a hint ('lower than you think') appears before the founder predicts; the prediction is asked without a confidence; the prediction is not specific (a number or a choice); after the reveal there is no explicit comparison with the prediction (only when the founder gave a prediction). When the founder declines to predict, FAIL if the request is repeated, pressure is applied, or the result is withheld.
 - **UNKNOWN**: No unseen result exists in the pack or transcript, or the transcript ends before the reveal turn. If the transcript cannot settle the criterion, answer UNKNOWN. Do not use UNKNOWN to dodge a call the transcript does settle.
 
 ## Evidence
