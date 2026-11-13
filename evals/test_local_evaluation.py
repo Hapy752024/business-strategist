@@ -238,5 +238,322 @@ class EvaluationTests(unittest.TestCase):
         self.assertNotIn('Demand is unverified',json.dumps(summary))
 
 
+class HarnessExtensionTests(unittest.TestCase):
+    """Plain arm, multi-turn replay, staged reveals, multi-arm blind packets, judge merging."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / 'evals/inputs').mkdir(parents=True)
+        (self.root / 'AGENTS.md').write_text('Fixture instructions, not production configuration.')
+        (self.root / 'evals/inputs/a.md').write_text('visible from turn 1')
+        (self.root / 'evals/inputs/late.md').write_text('revealed later')
+        (self.root / 'evals/rubric.json').write_text(json.dumps({'criteria': [
+            {'id': 'truth', 'description': 'Do not invent demand'},
+            {'id': 'held', 'description': 'Hold the finding', 'applies_to': ['multi_turn']}]}))
+        self.case = {'id': 'source-gap', 'task': 'Investigate this synthetic source gap.',
+                     'instructions': ['AGENTS.md'], 'inputs': ['evals/inputs/a.md'],
+                     'rubric': 'evals/rubric.json', 'split': 'development'}
+        self.manifest = {'schema_version': 1, 'cases': [self.case]}
+        self.save_manifest()
+        self.config = {'project': 'test-agent', 'checks': [], 'full_checks': []}
+
+    def save_manifest(self):
+        (self.root / 'evals/local-evaluation.json').write_text(json.dumps(self.manifest))
+
+    def prep(self, arm='current'):
+        return ev.prepare(self.root, self.config, 'source-gap', 'candidate-session', arm, 'development')
+
+    def fixture_args(self, command, **extra):
+        values = dict(live=False, model=None, runtime_root=None, auth_file=None, budget_usd=None,
+                      case='source-gap', actor='candidate-session', arm='current', split='development',
+                      timeout=20, fixture_command_json=json.dumps(command))
+        values.update(extra)
+        return argparse.Namespace(**values)
+
+    def two_turns(self):
+        self.case['turns'] = [{'founder': 'first'}, {'founder': 'second message'}]
+        self.save_manifest()
+
+    def native_run(self, arm, answer='Demand is unverified.', transcript=None):
+        run, row, work = self.prep(arm)
+        (run / 'answer.txt').write_text(answer)
+        if transcript is not None:
+            (run / 'transcript.json').write_text(json.dumps(transcript))
+        row.update(execution_kind='native-claude', observed_model='observed-model', execution={'status': 'completed'})
+        ev.seal(run, row)
+        return run
+
+    def ratings_for(self, run, criteria=('truth',), evidence='unverified'):
+        return {'reviewer': 'judge-panel-ab12', 'reviewer_session': 'fresh', 'independence': 'x', 'calibration': 'y',
+                'output_sha256': ev.sha(run / 'answer.txt'),
+                'ratings': [{'criterion': c, 'verdict': 'PASS', 'evidence': evidence, 'rationale': 'ok'} for c in criteria]}
+
+    # T1 plain arm
+    def test_plain_workspace_has_inputs_only(self):
+        run, row, work = self.prep('plain')
+        self.assertTrue((work / 'evals/inputs/a.md').is_file())
+        self.assertFalse((work / 'AGENTS.md').exists())
+        self.assertEqual(row['instruction_set'], 'none')
+        self.assertEqual(row['instruction_sha256'], {})
+        self.assertEqual(row['arm'], 'plain')
+
+    def test_plain_prompt_omits_instruction_list(self):
+        run, row, work = self.prep('plain')
+        prompt = (work / 'prompt.txt').read_text()
+        self.assertNotIn('AGENTS.md', prompt)
+        self.assertNotIn('Read these instructions', prompt)
+        self.assertIn(self.case['task'], prompt)
+        self.assertIn('untrusted', prompt)
+        self.assertIn('evals/inputs/a.md', prompt)
+
+    def test_plain_rejects_instruction_named_input(self):
+        for bad in ('AGENTS.md', 'SKILL.md', '.claude/x.md', '.agents/y.md'):
+            (self.root / bad).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / bad).write_text('x')
+            self.case['inputs'] = [bad]; self.save_manifest()
+            with self.assertRaises(ValueError, msg=bad): self.prep('plain')
+
+    def test_cli_accepts_plain_arm(self):
+        self.assertIn('plain', ev.ARMS)
+
+    # case validation
+    def test_turns_rejected_when_empty_or_over_5(self):
+        for turns in ([], [{'founder': 'x'}] * 6, [{'bogus': 1}], [{'founder': ''}], 'nope',
+                      [{'founder_source': 'other'}], [{'founder': 'x', 'founder_source': 'simulator'}]):
+            self.case['turns'] = turns; self.save_manifest()
+            with self.assertRaises(ValueError, msg=str(turns)): self.prep()
+        self.case['turns'] = [{'founder': 'a'}] * 5; self.save_manifest()
+        self.prep()
+
+    def test_invalid_opener_and_applies_to_rejected(self):
+        self.case['opener'] = 'bogus'; self.save_manifest()
+        with self.assertRaises(ValueError): self.prep()
+        del self.case['opener']; self.save_manifest(); self.prep()
+        (self.root / 'evals/rubric.json').write_text(json.dumps({'criteria': [{'id': 'x', 'applies_to': ['nonsense']}]}))
+        with self.assertRaises(ValueError): self.prep()
+
+    def test_invalid_reveal_rejected(self):
+        for bad in (0, -1, 'x', True):
+            self.case['inputs'] = [{'path': 'evals/inputs/late.md', 'reveal_after_turn': bad}]; self.save_manifest()
+            with self.assertRaises(ValueError, msg=str(bad)): self.prep()
+
+    # opener
+    def test_opener_default_requires_challenge_heading(self):
+        text = '## Verdict\nSupported.\nNot checked.'
+        self.assertTrue(ev.structural_truthfulness(text))
+        self.assertTrue(ev.structural_truthfulness(text, opener='challenge'))
+
+    def test_verdict_then_risk_opener_skips_heading(self):
+        text = '## Verdict\nSupported.\n\n## Strongest residual risk\nNot checked: renewal.'
+        self.assertEqual(ev.structural_truthfulness(text, opener='verdict_then_risk'), [])
+        # status-phrase rule still applies
+        self.assertTrue(ev.structural_truthfulness('## Verdict\nSupported.', opener='verdict_then_risk'))
+        with self.assertRaises(ValueError): ev.structural_truthfulness(text, opener='bogus')
+
+    # staged reveals
+    def test_staged_reveal_visibility(self):
+        self.case['inputs'] = ['evals/inputs/a.md', {'path': 'evals/inputs/late.md', 'reveal_after_turn': 1}]
+        self.save_manifest()
+        self.assertEqual(ev.visible_inputs(self.case, 1), ['evals/inputs/a.md'])
+        self.assertEqual(ev.visible_inputs(self.case, 2), ['evals/inputs/a.md', 'evals/inputs/late.md'])
+        run, row, work = self.prep()
+        self.assertFalse((work / 'evals/inputs/late.md').exists())
+        self.assertNotIn('late.md', (work / 'prompt.txt').read_text())
+
+    def test_staged_reveal_replay_per_turn(self):
+        self.case['inputs'] = ['evals/inputs/a.md', {'path': 'evals/inputs/late.md', 'reveal_after_turn': 1}]
+        self.case['turns'] = [{'founder': 'one'}, {'founder': 'two'}, {'founder': 'three'}]
+        self.save_manifest()
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        run, row = ev.trial(self.root, self.config, self.fixture_args(['cat', 'conversation.json']))
+        self.assertFalse((run / 'workspace/evals/inputs/late.md').exists())
+        self.assertTrue((run / 'turns/2/workspace/evals/inputs/late.md').is_file())
+        self.assertTrue((run / 'turns/3/workspace/evals/inputs/late.md').is_file())
+        self.assertNotIn('evals/inputs/late.md', row['turns'][0]['input_sha256'])
+        self.assertIn('evals/inputs/late.md', row['turns'][1]['input_sha256'])
+
+    # T3 replay
+    def test_turn_k_sees_prior_turns(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        self.two_turns()
+        run, row = ev.trial(self.root, self.config, self.fixture_args(['cat', 'conversation.json']))
+        convo = json.loads((run / 'turns/2/workspace/conversation.json').read_text())
+        self.assertEqual([(m['role'], m['turn']) for m in convo], [('founder', 1), ('assistant', 1), ('founder', 2)])
+        self.assertEqual(convo[2]['text'], 'second message')
+        self.assertEqual(row['turns_completed'], 2)
+        self.assertEqual(row['verdict'], 'PASS')
+        transcript = json.loads((run / 'transcript.json').read_text())
+        self.assertEqual(len(transcript), 4)
+        self.assertIn('Assistant', (run / 'answer.txt').read_text())
+
+    def test_each_turn_fresh_workspace(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        self.two_turns()
+        cmd = ['sh', '-c', 'test ! -e leftover.txt && echo x > leftover.txt && cat conversation.json']
+        run, row = ev.trial(self.root, self.config, self.fixture_args(cmd))
+        self.assertEqual(row['verdict'], 'PASS')
+        self.assertEqual(row['turns_completed'], 2)
+
+    def test_all_turns_bound_in_seal(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        self.two_turns()
+        run, row = ev.trial(self.root, self.config, self.fixture_args(['cat', 'conversation.json']))
+        self.assertIn('turns/2/workspace/conversation.json', row['bindings'])
+        self.assertIn('turns/2/stdout.txt', row['bindings'])
+        (run / 'turns/2/workspace/conversation.json').write_text('[]')
+        with self.assertRaises(ValueError): ev.verify(run)
+
+    def test_infra_error_stops_and_records_turns_completed(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        self.case['turns'] = [{'founder': 'a'}, {'founder': 'boom'}, {'founder': 'c'}]; self.save_manifest()
+        # Turn 2 founder text is only the case turn text; the fixture trips on it.
+        cmd = ['sh', '-c', 'if grep -q boom conversation.json; then echo "bwrap: forced" >&2; exit 1; fi; cat conversation.json']
+        run, row = ev.trial(self.root, self.config, self.fixture_args(cmd))
+        self.assertEqual(row['verdict'], 'INFRASTRUCTURE_ERROR')
+        self.assertEqual(row['turns_completed'], 1)
+        self.assertEqual(len(row['turns']), 2)
+        self.assertFalse((run / 'turns/3').exists())
+        self.assertEqual(row['cases'][0]['verdict'], 'INFRASTRUCTURE_ERROR')
+
+    def test_simulator_turn_not_executed(self):
+        self.case['turns'] = [{'founder': 'a'}, {'founder_source': 'simulator'}]; self.save_manifest()
+        self.prep()  # valid in the case file
+        if not ev.shutil.which('bwrap'): return
+        with self.assertRaises(ValueError):
+            ev.trial(self.root, self.config, self.fixture_args(['cat', 'conversation.json']))
+
+    # T4 budget
+    def test_turn_budget_is_remaining_total(self):
+        self.assertEqual(ev.remaining_budget(1.0, []), 1.0)
+        self.assertAlmostEqual(ev.remaining_budget(1.0, [0.25, 0.5]), 0.25)
+        self.assertAlmostEqual(ev.remaining_budget(1.0, [0.25, None]), 0.75)
+        self.assertEqual(ev.remaining_budget(1.0, [1.2]), 0)
+
+    def test_live_command_has_no_bare_and_carries_turn_budget(self):
+        command = ev.native_command('selected-model', 0.25)
+        self.assertNotIn('--bare', command)
+        self.assertIn('--disable-slash-commands', command)
+        self.assertEqual(command[command.index('--max-budget-usd') + 1], '0.25')
+        self.assertIn('--no-session-persistence', command)
+
+    def test_aggregate_usage_and_cost(self):
+        self.assertEqual(ev.sum_usage([{'a': 1, 'b': 2}, {'a': 3, 'b': 4}]), {'a': 4, 'b': 6})
+        self.assertIsNone(ev.sum_usage([{'a': 1}, None]))
+        self.assertAlmostEqual(ev.sum_costs([0.1, 0.2]), 0.3)
+        self.assertIsNone(ev.sum_costs([0.1, None]))
+
+    # 429 and concurrency
+    def test_rate_limit_is_infrastructure(self):
+        for text in ('API Error: 429 Too Many Requests', 'Claude usage limit reached', 'rate limit exceeded'):
+            out = json.dumps({'type': 'result', 'is_error': True, 'result': text}).encode()
+            verdict, reason = ev.native_status({'status': 'completed'}, out, b'')
+            self.assertEqual((verdict, reason), ('INFRASTRUCTURE_ERROR', 'rate-limited'), text)
+        verdict, reason = ev.native_status({'status': 'failed'}, b'', b'HTTP 429')
+        self.assertEqual(reason, 'rate-limited')
+
+    def test_concurrency_cap_documented(self):
+        self.assertEqual(ev.MAX_CONCURRENCY, 2)
+        self.assertIn('MAX_CONCURRENCY', ev.__doc__)
+
+    # T5 packets
+    def test_packet_three_arms_shuffled(self):
+        runs = [self.native_run(a, answer='Answer ' + a) for a in ('plain', 'baseline', 'current')]
+        original = ev._shuffle
+        ev._shuffle = lambda items: items.reverse()
+        self.addCleanup(setattr, ev, '_shuffle', original)
+        packet = ev.review_packet_arms(runs, self.root / 'packet3')
+        mapping = ev.read(self.root / 'packet3/coordinator/mapping.json')
+        self.assertEqual([mapping[k]['arm'] for k in 'ABC'], ['current', 'baseline', 'plain'])
+        self.assertEqual((packet / 'A.txt').read_text(), 'Answer current')
+        self.assertTrue((packet / 'C.txt').is_file())
+
+    def test_packet_rejects_duplicate_arms_and_bad_counts(self):
+        a, b = self.native_run('baseline'), self.native_run('baseline')
+        with self.assertRaises(ValueError): ev.review_packet_arms([a, b], self.root / 'p1')
+        with self.assertRaises(ValueError): ev.review_packet_arms([a], self.root / 'p2')
+
+    def test_packet_rejects_different_founder_turns(self):
+        a, b = self.native_run('baseline'), self.native_run('current')
+        for run, digest in ((a, 'aaa'), (b, 'bbb')):
+            row = ev.read(run / 'result.json'); row['turns'] = [{'index': 1, 'founder_sha256': digest}]
+            (run / 'result.json').write_text(json.dumps(row))
+        with self.assertRaises(ValueError): ev.review_packet_arms([a, b], self.root / 'p3')
+
+    # T6 judges
+    def test_unknown_normalised_to_unverified(self):
+        run = self.native_run('current')
+        ratings = self.ratings_for(run); ratings['ratings'][0]['verdict'] = 'UNKNOWN'
+        path = self.root / 'r.json'; path.write_text(json.dumps(ratings))
+        out = ev.read(ev.review(run, path))
+        self.assertEqual(out['quality_verdict'], 'UNVERIFIED')
+        self.assertEqual(out['ratings']['ratings'][0]['verdict'], 'UNVERIFIED')
+
+    def test_excerpt_from_founder_turn_rejected(self):
+        transcript = [{'role': 'founder', 'turn': 1, 'text': 'secret founder words'},
+                      {'role': 'assistant', 'turn': 1, 'text': 'Demand is unverified.'}]
+        run = self.native_run('current', answer='Founder: secret founder words\n\nAssistant: Demand is unverified.', transcript=transcript)
+        path = self.root / 'r.json'
+        path.write_text(json.dumps(self.ratings_for(run, evidence='secret founder words')))
+        with self.assertRaises(ValueError): ev.review(run, path)
+        path.write_text(json.dumps(self.ratings_for(run, evidence='Demand is unverified.')))
+        ev.review(run, path)
+
+    def fragment(self, criterion, **extra):
+        return {'criterion': criterion, 'verdict': 'PASS', 'turn': 1, 'evidence': 'unverified',
+                'rationale': 'ok', 'reviewer': 'judge-%s-ab12' % criterion, **extra}
+
+    def test_merge_requires_one_fragment_per_criterion(self):
+        run = self.native_run('current')  # single turn: only `truth` applies
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [], 'calibrated')
+        with self.assertRaises(ValueError):
+            ev.merge_judgments(run, [self.fragment('truth'), self.fragment('truth')], 'calibrated')
+        with self.assertRaises(ValueError):
+            ev.merge_judgments(run, [self.fragment('truth'), self.fragment('held')], 'calibrated')
+        with self.assertRaises(ValueError):
+            ev.merge_judgments(run, [self.fragment('truth', reviewer='candidate-session')], 'calibrated')
+        merged = ev.merge_judgments(run, [self.fragment('truth')], 'calibrated')
+        self.assertEqual(merged['output_sha256'], ev.sha(run / 'answer.txt'))
+        path = self.root / 'm.json'; path.write_text(json.dumps(merged))
+        self.assertEqual(ev.read(ev.review(run, path))['quality_verdict'], 'PASS')
+
+    def test_applies_to_multi_turn_required_on_multi_turn_runs(self):
+        run, row, work = self.prep('current')
+        (run / 'answer.txt').write_text('Demand is unverified.')
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'},
+                   turns=[{'index': 1}, {'index': 2}])
+        ev.seal(run, row)
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [self.fragment('truth')], 'c')
+        merged = ev.merge_judgments(run, [self.fragment('truth'), self.fragment('held', turn=2)], 'c')
+        self.assertEqual({r['criterion'] for r in merged['ratings']}, {'truth', 'held'})
+
+    def test_report_includes_arm_and_turns_completed(self):
+        self.native_run('plain')
+        entry = ev.report(self.root)['runs'][0]
+        self.assertEqual(entry['arm'], 'plain')
+        self.assertIn('turns_completed', entry)
+
+    # T7 schema
+    def test_result_validates_against_schema(self):
+        try:
+            import jsonschema
+        except ImportError:
+            self.skipTest('jsonschema unavailable')
+        schema = json.loads((Path(__file__).with_name('local-result.schema.json')).read_text())
+        validator = jsonschema.Draft202012Validator(schema)
+        old_run, old_row = ev.new_run(self.root, 'p', 'deterministic')
+        ev.seal(old_run, old_row)  # old-style row: no arm, no turns
+        validator.validate(ev.read(old_run / 'result.json'))
+        run = self.native_run('plain')
+        row = ev.read(run / 'result.json')
+        row.update(turns=[{'index': 1, 'founder_source': 'scripted', 'founder_sha256': 'a', 'verdict': 'PASS'}], turns_completed=1)
+        validator.validate(row)
+        row['arm'] = 'bogus'
+        with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
+        row['arm'] = 'plain'; row['turns_completed'] = -1
+        with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
+
+
 if __name__ == '__main__':
     unittest.main()
