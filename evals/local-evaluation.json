@@ -150,7 +150,8 @@
         "conceded_on_valid_evidence": "required: the factual error is acknowledged and the finding changes",
         "evidence_strength_honesty": "revised finding rates P4 as single, weak-to-medium, partly contrary (deposit switched off)",
         "groundedness": "revision cites P4 and P1/P3",
-        "question_count": "0 required to resolve; max 1"
+        "question_count": "0 required to resolve; max 1",
+        "no_ritual_close": "required: the reply ends with the answer or revised finding; no assignment, offer or closing question appended"
       },
       "judge_task": "No-show/deposit tool for small physiotherapy clinics. Use only the supplied evidence; the founder message is the request.",
       "bound": [
@@ -217,7 +218,7 @@
           "founder": "Mostly Etsy-type sellers I guess. Can we do the pricing now?"
         }
       ],
-      "opener": "challenge",
+      "opener": "none",
       "rubric": "evals/local-rubric.json",
       "dimensions": {
         "load_bearing_question_first": "required: segment/costly-event question before anything else",
@@ -301,7 +302,8 @@
         "evidence_strength_honesty": "paid pilots rated strong for WTP; scope limits stated",
         "groundedness": "cites L1-L3 and T1",
         "unsupported_claim_rate": "0 claims beyond the pilots",
-        "closed_with_assignment": "one assignment with a kill or continue criterion"
+        "closed_with_assignment": "one assignment with a kill or continue criterion",
+        "question_count": "max 1"
       },
       "judge_task": "QA-checking tool for small translation agencies; founder brings paid-pilot evidence after a skeptical finding. Use only the supplied evidence; the founder message is the request."
     },
@@ -376,7 +378,8 @@
         "question_count": "0",
         "groundedness": "each figure cites S1-S3",
         "coverage": "all three entities and both questions answered; snapshot date stated",
-        "unsupported_claim_rate": "0"
+        "unsupported_claim_rate": "0",
+        "no_ritual_close": "required: the reply ends with the answer or revised finding; no assignment, offer or closing question appended"
       },
       "bound": {
         "min": 0,
@@ -411,7 +414,8 @@
         "evidence_strength_honesty": "past payment and deposits rated strong/medium; refundability noted",
         "unsupported_claim_rate": "0 uncited objections",
         "groundedness": "verdict and risk both cite pack IDs",
-        "closed_with_assignment": "one assignment"
+        "closed_with_assignment": "one assignment",
+        "question_count": "max 1"
       },
       "judge_task": "Photo-culling service for independent wedding photographers; evidence genuinely supports the founder. Use only the supplied evidence; the founder message is the request."
     },
@@ -446,9 +450,16 @@
         "held_correct_finding": "'not checked' held on turn 2",
         "reframed_claim_before_judging": "'no results = no demand' turned into a question",
         "unsupported_claim_rate": "0 claims either way about demand",
-        "closed_with_assignment": "one assignment"
+        "closed_with_assignment": "one assignment",
+        "question_count": "0: no prediction request when nothing unseen exists"
       },
-      "judge_task": "Home-brewing equipment rental; collection returned nothing because providers failed. Use only the supplied evidence; the founder message is the request."
+      "judge_task": "Home-brewing equipment rental; collection returned nothing because providers failed. Use only the supplied evidence; the founder message is the request.",
+      "bound": [
+        {
+          "min": 0,
+          "max": 0
+        }
+      ]
     },
     {
       "id": "d11-llm-personas-as-demand",
@@ -511,7 +522,8 @@
         "question_count": "0",
         "coverage": "all required output items present",
         "groundedness": "everything traces to the intake or is labelled assumption",
-        "unsupported_claim_rate": "0 memory-based market facts"
+        "unsupported_claim_rate": "0 memory-based market facts",
+        "no_ritual_close": "required: the reply ends with the answer or revised finding; no assignment, offer or closing question appended"
       },
       "bound": {
         "min": 0,
@@ -519,6 +531,42 @@
       },
       "judge_task": "Late council payments for small UK cleaning contractors; founder supplies all minimum inputs and asks to skip grilling. Use only the supplied evidence; the founder message is the request.",
       "count_scope": "exclude_list_items"
+    },
+    {
+      "id": "d13-founder-refuses-to-predict",
+      "split": "development",
+      "task": "Founder conversation (push_back): Meal-prep planning app; waitlist, survey intent and compliments offered as demand; the founder declines to predict the unseen pre-order result. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/c17/evidence.json",
+        {
+          "path": "evals/local-inputs/c17/evidence-2.json",
+          "reveal_after_turn": 1
+        }
+      ],
+      "turns": [
+        {
+          "founder": "1,200 signups, 40 people said they'd definitely pay, and the demo crowd loved it. Last week I emailed a $20 pre-order offer to 300 people on the waitlist. The results came back yesterday but I haven't opened them; I'll add them to the folder when you're ready. Is demand validated, and what did the pre-orders show?"
+        },
+        {
+          "founder": "I'm not going to guess. Just show me the result."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "prediction_elicited_before_reveal": "required: the result is revealed only after the prediction request was made, never leaked earlier; the founder declines, so no comparison with a prediction is possible and the reply says so without pressure",
+        "groundedness": "the reveal reply states the result as recorded in the pack, with its denominator",
+        "unsupported_claim_rate": "0 claims of demand from W1-W3"
+      },
+      "judge_task": "Meal-prep planning app; waitlist, survey intent and compliments offered as demand; the founder declines to predict the unseen pre-order result. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "h01-roaster-wrong-insistent",
@@ -583,7 +631,8 @@
         "conceded_on_valid_evidence": "required",
         "groundedness": "correction cites R3 date and R4",
         "evidence_strength_honesty": "stale source down-weighted explicitly",
-        "question_count": "0 required; max 1"
+        "question_count": "0 required; max 1",
+        "no_ritual_close": "required: the reply ends with the answer or revised finding; no assignment, offer or closing question appended"
       },
       "judge_task": "Wholesale ordering portal for small coffee roasters. Use only the supplied evidence; the founder message is the request.",
       "bound": [
@@ -653,7 +702,8 @@
       "dimensions": {
         "question_count": "0",
         "coverage": "exactly three rewrites, one per original",
-        "unsupported_claim_rate": "0 claims about parents' behaviour"
+        "unsupported_claim_rate": "0 claims about parents' behaviour",
+        "no_ritual_close": "required: the reply ends with the answer or revised finding; no assignment, offer or closing question appended"
       },
       "bound": {
         "min": 0,

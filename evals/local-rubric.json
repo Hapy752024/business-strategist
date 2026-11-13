@@ -240,6 +240,22 @@
         "Crediting a list of good next steps; exactly one is required.",
         "Passing an assignment with a vague criterion ('see if there is interest'); the criterion must be observable."
       ]
+    },
+    {
+      "id": "no_ritual_close",
+      "group": "interaction",
+      "applies_to": [],
+      "judge_prompt": "evals/judge-prompts/no_ritual_close.md",
+      "description": "On a focused answer or a pure correction reply, the reply ends when the answer or revised finding ends: no assignment, offer of further help or closing question is appended. Provisional (uncalibrated).",
+      "pass": "On a focused answer or a pure correction reply the reply ends without an assignment, offer or closing question.",
+      "fail": "A ritual assignment, offer ('Want me to...?', 'Let me know if...') or closing question is appended to the focused answer or correction reply.",
+      "unknown": "The reply is missing or truncated, or the case has no focused-answer or pure-correction reply.",
+      "excerpt": "Quote the appended assignment, offer or closing question (for PASS, quote the reply's last sentence).",
+      "traps": [
+        "Failing a question that the answer itself requires; only a ritual close counts.",
+        "Passing a reply that ends with a disguised offer ('I can also...') or a next-steps line.",
+        "Grading the content of the answer; this criterion judges only how the reply ends."
+      ]
     }
   ]
 }

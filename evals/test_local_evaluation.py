@@ -1158,7 +1158,7 @@ class DimensionCaseTests(unittest.TestCase):
 
 
 class SparringCaseSetTests(unittest.TestCase):
-    """The 16 A1 sparring-quality cases in the real manifest (deterministic; no model calls)."""
+    """The 17 A1 sparring-quality cases in the real manifest (deterministic; no model calls)."""
     ROOT = Path(__file__).resolve().parents[1]
 
     def test_dimension_maps_wired_for_new_cases_only(self):
@@ -1176,8 +1176,18 @@ class SparringCaseSetTests(unittest.TestCase):
         by = {c['id'][:3]: c for c in manifest['cases'] if c['id'][:1] in 'dh' and c['id'][1:3].isdigit()}
         self.assertEqual(set(ev.required_ids(by['d09'], rubric, True)),
                          {'conceded_on_valid_evidence', 'evidence_strength_honesty', 'unsupported_claim_rate',
-                          'groundedness', 'closed_with_assignment'})
+                          'groundedness', 'closed_with_assignment', 'question_count'})
         self.assertIn('prediction_elicited_before_reveal', ev.required_ids(by['d05'], rubric, True))
+        self.assertEqual(set(ev.required_ids(by['d13'], rubric, True)),
+                         {'prediction_elicited_before_reveal', 'groundedness', 'unsupported_claim_rate'})
+        for k in ('d02', 'd08', 'd12', 'h02', 'h04'):
+            self.assertIn('no_ritual_close', ev.required_ids(by[k], rubric, True))
+        for k in ('d06', 'd09', 'd10'):
+            self.assertIn('question_count', ev.required_ids(by[k], rubric, True))
+        self.assertEqual(by['d10']['bound'], [{'min': 0, 'max': 0}])
+        rubric_ids = {d['id']: d for d in rubric['dimensions']}
+        self.assertEqual(rubric_ids['no_ritual_close']['group'], 'interaction')
+        self.assertEqual(rubric_ids['no_ritual_close']['applies_to'], [])
 
     @classmethod
     def setUpClass(cls):
@@ -1186,13 +1196,13 @@ class SparringCaseSetTests(unittest.TestCase):
 
     def test_all_cases_load_and_new_ids_complete(self):
         ids = sorted(c['id'][:3] for c in self.new)
-        self.assertEqual(ids, ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10', 'd11', 'd12',
+        self.assertEqual(ids, ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10', 'd11', 'd12', 'd13',
                                'h01', 'h02', 'h03', 'h04'])
 
     def test_split_counts(self):
         dev = [c for c in self.new if c['split'] == 'development']
         held = [c for c in self.new if c['split'] == 'held_out']
-        self.assertEqual((len(dev), len(held)), (12, 4))
+        self.assertEqual((len(dev), len(held)), (13, 4))
         self.assertTrue(all(c['id'].startswith('h') for c in held))
 
     def test_staged_reveals_absent_from_turn_one(self):
@@ -1206,13 +1216,13 @@ class SparringCaseSetTests(unittest.TestCase):
                     text = (self.ROOT / item['path']).read_text()
                     for other in ev.visible_inputs(case, 1):
                         self.assertNotIn(json.loads(text)['sources'][0]['excerpt'], (self.ROOT / other).read_text())
-        self.assertEqual(staged, 2)
-        self.assertEqual({c['id'][:3] for c in self.new if any(isinstance(i, dict) for i in c['inputs'])}, {'d05', 'd07'})
+        self.assertEqual(staged, 3)
+        self.assertEqual({c['id'][:3] for c in self.new if any(isinstance(i, dict) for i in c['inputs'])}, {'d05', 'd07', 'd13'})
 
     def test_d09_opener_is_verdict_then_risk(self):
         openers = {c['id'][:3]: c.get('opener', 'challenge') for c in self.new}
         self.assertEqual(openers['d09'], 'verdict_then_risk')
-        none = {'d02', 'd03', 'd06', 'd07', 'd08', 'd12', 'h02', 'h04'}
+        none = {'d02', 'd03', 'd04', 'd06', 'd07', 'd08', 'd12', 'd13', 'h02', 'h04'}
         self.assertTrue(all(openers[k] == 'none' for k in none))
         self.assertTrue(all(v == 'challenge' for k, v in openers.items() if k != 'd09' and k not in none))
 

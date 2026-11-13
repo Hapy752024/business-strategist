@@ -55,3 +55,7 @@ A model may grade the selected items in place of the user (a "stand-in grader") 
 - **After a screen.** Revising anchors from a screen is allowed and does not use up one of the two revision rounds in step 5, because no human calibration has happened yet. Cases whose scripted turns change after a screen need new transcripts before human grading.
 
 Round 1 (12 baseline transcripts, stand-in vs Opus judges, 45 of 50 verdicts agreed) was such a screen. It led to boundary rules for `unsupported_claim_rate`, `held_correct_finding`, `load_bearing_question_first`, `conceded_on_valid_evidence` and `groundedness`, an explicit "never asked" FAIL for `prediction_elicited_before_reveal`, removal of `closed_with_assignment` from the pure-correction cases d02 and h02, and rewritten founder turns for d05 and d07.
+
+## 8. Provisional dimensions
+
+`no_ritual_close` (added with the sparring protocol, cases d02, d08, d12, h02, h04) is **provisional (uncalibrated)**: no hand grades or stand-in screen exist for it. Report it, but do not use it alone for gate G1 or the merge gate until it passes steps 2 to 5.
