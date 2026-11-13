@@ -118,17 +118,7 @@ Compare competitor promises against user-pain evidence. A competitor's positioni
 
 Preserve the source page for every extracted claim. Mark "not found" rather than inventing pricing, features, traffic, ad spend, or conversion performance.
 
-If a provider fails because of missing credentials, no credits, rate limit, permission denied, or blocked scraping, tell the user before interpreting the competitor set. A thin data set can make a weak competitor look stronger than it is.
-
 When Firecrawl returns HTTP 402 / `billing_required`, state that landing-page marketing analysis was not fully performed for affected pages. Do not describe fallback snippets as complete landing-page evidence. Separate `scraped_page_evidence`, `direct_http_fallback`, and `cached_snippet_only` in the analysis so weak fallback evidence is not mistaken for a full teardown.
-
-When changing CTA, pricing, or page-type extraction, run:
-
-```bash
-python3 -m pytest -q tests/evidence_scout/test_classification.py
-```
-
-The tests include structured insurance price tokens, normalized price tokens, `pricing_language_only`, and page-type classification.
 
 ## Output
 

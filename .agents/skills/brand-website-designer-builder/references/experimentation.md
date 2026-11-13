@@ -12,6 +12,4 @@ Send one exposure when the eligible visitor actually sees the variant, using con
 
 Test control/treatment forced in Preview, no-consent control/no traffic, stable assignment/reload, cache isolation, no flicker, exactly-once exposure, valid conversion attribution, direct thank-you visit, SDK failure, withdrawal races, exclusion of QA/bots and sample-ratio health. Confirm exposure and conversion ingestion in an authorized test project before production activation. Analysis handoff includes denominators, conversion counts/rates, effect/interval, stopping rule, data-quality findings and decision; do not automatically deploy a winner.
 
-Sources checked 2026-09-14: [PostHog experiments](https://posthog.com/docs/experiments), [creation](https://posthog.com/docs/experiments/creating-an-experiment). Follow current linked exposure/custom-assignment docs when implementing. Existing Vercel fixture is structural/runtime assignment coverage, not live PostHog analytics proof.
-
 Verified implementation links (2026-09-14): [external assignment](https://posthog.com/docs/experiments/running-experiments-without-feature-flags), [exposure definitions](https://posthog.com/docs/experiments/exposures).

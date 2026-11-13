@@ -99,8 +99,6 @@ For material offer/message decisions before paid scale, reuse current target-buy
 
 Use unpaid recruitment under repo-root `references/interview-recruitment.md`; choosing a method does not authorize outreach or a paid panel. If comparing alternatives, account for presentation/order effects and include the real workaround or doing nothing where relevant. Understanding and stated preference are qualitative findings, not purchase behavior or measured conversion lift. Low traffic may favor this diagnostic over an underpowered A/B test. A narrow copy request remains a copy task; deliver it with assumptions rather than imposing new research.
 
-Sources checked 2026-10-24: [Peep Laja on buyer-relevant differentiation](https://wynter.com/post/competitive-messaging-analysis) (2026-10-02) and [Harry Dry on concrete, customer-specific copy](https://marketingexamples.com/copywriting/conversion) (undated). These inform the check; vendor benchmarks and copy examples are not predicted campaign results.
-
 ## Offer Design
 
 Specify:
