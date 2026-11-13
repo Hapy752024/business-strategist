@@ -119,13 +119,3 @@ Report:
 `competitors.json` arrays are lane-aware: preserve legacy fields while adding `primary_lane`, `competitive_role` and `inspiration_roles`.
 
 Recommended first question after competitor discovery: `Which candidate do you most want to understand as a threat or positioning reference?`
-
-## Quality Checklist
-
-Before finalizing, check:
-
-- The category/job and customer segment are specific enough for classification.
-- Known competitors supplied by the user are included or explicitly marked unverified.
-- Search-result candidates are not treated as competitors without supporting page evidence.
-- Editorial, affiliate, directory, review, and app-store pages are not mislabeled as direct competitors.
-- False positives and uncertain candidates are explicitly labeled.

@@ -108,15 +108,6 @@ The final response should lead with the report path and the evidence truth, then
 
 Closing-question rule: end the response with exactly one question — the first unresolved item from the run's `evidence/assumptions.md` verification sequence when one exists, otherwise the candidate choice question — and wait for the answer before asking anything else. Never stack questions.
 
-## Quality Checklist
-
-- The report names the scope, geography/language, sources searched, and source failures.
-- Every candidate includes a segment, trigger/job, workaround/alternative, source-backed observation, counter-evidence, and a named unknown.
-- Evidence, interpretation, and simulated possibilities are not blended.
-- Learning priorities show consequence, unmetness, decision relevance and uncertainty with auditable evidence and contrasts, not attention or raw mention volume.
-- The report offers a user-controlled choice, not an automatic handoff to product building.
-- The selected next step reduces uncertainty rather than merely producing more content.
-
 ## Handoff and research rules (moved from SKILL.md)
 
 When a selected candidate becomes a registered Business case, pass material findings and answered founder questions to the case-insights owner under repo-root `references/case-insights.md`. Keep discovery artifacts in their normal research location.

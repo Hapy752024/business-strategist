@@ -81,16 +81,6 @@ Look for:
 
 Avoid claiming a failure was obvious at the time unless contemporary evidence shows it.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- Success or failure is not reduced to one simplistic cause.
-- The analysis distinguishes management, marketing, operations, timing, and capital factors.
-- Failed-company lessons do not become generic fearmongering.
-- Successful-company lessons are scaled down for the user's likely resources.
-- The output includes practical actions or questions, not just history.
-
 ## Output
 
 For each company, produce:

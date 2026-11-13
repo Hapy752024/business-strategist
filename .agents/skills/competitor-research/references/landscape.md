@@ -66,18 +66,6 @@ For content/SEO planning, `analyze_competitor_marketing.py --content-inventory -
 
 `entity-landscape.json`, `competitive-market-matrix.md`, `offer-price-matrix.json`, `social-presence.json`, `similar-company-inspiration.md`, `capability-reference-library.md`, `positioning-hypotheses.md`, `quality-gate.json`, and optional `competitive-insight-handoff.json`.
 
-## Quality Checklist
-
-- [ ] Every entity has one primary lane, a reason, source URLs and an evidence quality.
-- [ ] Lane A alone supports competitive-pressure, pricing and whitespace conclusions.
-- [ ] Lane B/C records adaptation, transfer risk and do-not-copy boundaries.
-- [ ] Prices are sourced and dated or explicitly `not_found`; social status is not inferred from silence.
-- [ ] Public follower/view metrics are labelled proxies, not performance proof.
-- [ ] Provider failures and coverage gaps are visible before synthesis.
-- [ ] Branding remains an optional handoff and never a research prerequisite.
-
-For independent market, analog and capability lanes, use one `competitor-researcher` per lane with exclusive output directories and source packets. The coordinator owns classification, deduplication and positioning decisions.
-
 ## Commercial precedents
 
 For substantive chosen-idea validation select informative comparison markets, search in their language, inspect independent customers and failed outcomes, and assess local transfer conditions; funding remains a separate capital signal. Apply repo-root `references/research-data-and-precedents.md` for reviewed purchase, repeat-use, economics, funding, closure and failed-expansion observations. Preserve `commercial_precedent` on shortlisted entities; the existing landscape builder retains and renders this structure. Funding and existence alone do not prove commercial success or local demand. Use explicit native-language queries where needed.

@@ -109,25 +109,6 @@ Decision gates:
 - `insufficient_evidence`: coverage or relevant behaviour is inadequate to judge; name the next investigation.
 - `stop`: demonstrated rejection or economic/operating incompatibility makes the opportunity unsuitable under the founder's constraints. Weak evidence or existing solutions alone do not justify stop.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- Provider gaps and missing evidence are included in the risk ranking.
-- Weak evidence is not treated as validation.
-- Missing evidence is framed as uncertainty, not proof of no demand.
-- Risks are ranked by likelihood and impact on the next decision.
-- Each recommended test has a hypothesis, target segment, action, threshold, stop condition, budget, and timeline.
-- Tests are cheaper than building product features.
-- The decision gate follows from the evidence strength, not founder optimism.
-- The next 7 days are concrete and executable.
-- Competitive durability risk is assessed and ranked alongside the other risks.
-- Sequencing risk (amplification before proof) and trust-pattern risk (dark patterns, missing uncertainty reducers) are ranked when the plan touches channels, loops, or consumer-service offers.
-- Defensibility maturity and evidence are explicit; none identified is valid, and test priority follows the founder's objective.
-- The test plan challenges competitive durability when it is material to the next decision.
-- The decision gate factors in competitive durability, not just demand evidence.
-- When a claimed competitor gap matters, a coverage matrix was scaffolded and its cells rated from citable evidence; otherwise entry/customer-choice evidence was assessed directly.
-
 ## Case appraisal, case insights and smoke-test detail (moved from SKILL.md)
 
 **Case appraisal and v2 publication contract.**

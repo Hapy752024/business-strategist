@@ -39,12 +39,3 @@ For each useful pattern, explain the mechanism, evidence and alternative explana
 - Applicability matrix and next experiments.
 
 Use one compact lessons table where helpful: `Pattern | Cases and dated sources | Outcome evidence | Why it may work / prerequisites | To do or test | Avoid or defer / why | Fit and uncertainty`. Link named businesses to their verified websites and include the source list with dates. Summarize only lessons that affect the active decision in README.
-
-## Quality Checklist
-
-- Advice is tied to a named context and source.
-- Failures and counterexamples are represented.
-- Regulated archetypes include current authoritative sources.
-- Recommendations fit the founder's actual resources and stage.
-
-Update the topic playbook artifact and manifest gaps.

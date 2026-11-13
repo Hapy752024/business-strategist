@@ -198,23 +198,6 @@ Pick metrics based on goal and stage:
 Do not treat impressions, views, likes, or follower count as success unless tied to a downstream behavior.
 For meaningful paid budgets, recommend an incrementality design where feasible. Platform attribution is diagnostic; it is not by itself causal proof.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The target segment is narrow enough to reach.
-- The buyer and user are separated when they differ.
-- Positioning uses concrete outcomes rather than vague claims.
-- The offer reduces risk for the right customer.
-- Recommended channels match actual customer behavior or a stated hypothesis.
-- Every channel has a named job, operating requirement, conversion bridge, source-cohort metric, and stop rule.
-- Founder examples include prerequisites and transfer limits rather than copyable tactics.
-- Any product/referral/community loop proves value before invitation and includes retained-economics and abuse gates.
-- Proof assets are named, and missing proof becomes part of the plan.
-- Metrics include decision thresholds and stop conditions.
-- Traction claims were checked against the weak-evidence list and the strategy does not rest on attention metrics alone.
-- For consumer services, the customer-perspective challenge pass was run: uncertainty reducers match the service's risk level, segments rest on trigger/job/risk rather than personas, proof uses authentic-review conditions, commitment is staged where outcome variance is high, and exit pathways are clear.
-
 ## Output
 
 For a full strategy request, produce:

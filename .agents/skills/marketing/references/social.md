@@ -225,24 +225,6 @@ For a full plan, produce:
 
 For a narrower request, produce the relevant slice but keep the same evidence, measurement, and risk discipline.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The plan starts from business objective and audience, not platform preference.
-- Each recommended channel has a role, content requirement, and KPI.
-- Each recommended channel also has a conversion bridge, source-cohort metric, and stop rule; deferred channels are named.
-- Founder examples include prerequisites and transfer limits rather than copyable surface tactics.
-- Product/referral/community loops prove value before invitation and include retained-economics, abuse, and compliance gates.
-- The content pillars connect to pain, proof, objections, desire, or identity.
-- The plan includes a feasible cadence based on team capacity.
-- Paid spend has a conversion path, creative test plan, and stop/scale threshold.
-- Traction claims were classified against the weak-evidence list; a scale plan was only produced when retained-value evidence exists.
-- Metrics distinguish attention from business impact.
-- Risk review catches cultural, legal, claim, privacy, and accessibility issues.
-- Review/testimonial tactics meet authenticity and disclosure rules; fees, cancellation, and refund terms are clear in ads and landing pages; high-risk service creative carries uncertainty reducers, not just lifestyle promises.
-- Next actions are specific enough to execute this week.
-
 ## Suggested First Question
 
 If needed, ask:

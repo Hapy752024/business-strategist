@@ -223,17 +223,6 @@ For idea evaluation, produce:
 - Cheapest tests.
 - Decision gate.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The target customer is specific enough to find this week.
-- The problem is stated without solution jargon.
-- The plan tests pain before building scale.
-- MVP scope is a 90/10 solution, not a full product.
-- First-customer tactics are concrete and manual enough.
-- Metrics include retention, payment/commitment, and learning, not only signups.
-- Business model questions include cost to serve and pricing.
 - Failure checks are explicit.
 - The 7-day plan can actually be executed.
 - Competitive durability is assessed before recommending scaling.

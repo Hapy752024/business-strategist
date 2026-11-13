@@ -116,19 +116,6 @@ access, extraction or classification gaps; it does not prove absence of pain.
 
 Use `--providers default,social` only when TikTok, Instagram, Threads, or X evidence is likely to matter enough to spend paid credits.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The customer segment is narrow enough to find and interview this week.
-- The problem is stated as an observable event, not a product feature.
-- User, buyer, payer, and blocker are separated when relevant.
-- The trigger event and current workaround are named.
-- The hypothesis includes urgency, frequency, spend/workaround, and reachability.
-- Search terms use language customers would actually type or say.
-- The recommended command does not use broad segment prose as keywords.
-- The next evidence step tests the riskiest assumption, not the easiest one.
-
 ## Intake rules (moved from SKILL.md)
 
 **Preserve the selected outcome.**
