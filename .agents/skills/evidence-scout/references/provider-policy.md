@@ -4,20 +4,7 @@ Full provider routing rules for evidence collection. The root `AGENTS.md` carrie
 
 ## Default Providers
 
-Default providers: Reddit, SerpAPI Google Trends, YouTube Data API, Serper.dev Google SERP, Firecrawl, Brave Search, plus the zero-credential set HN Algolia (`hn`), GitHub issue search (`github`), and Google autocomplete (`google_autocomplete`) included in `default`. iTunes review RSS (`itunes_reviews`) is free but explicit (needs `--itunes-app-ids`).
-
 Use Serper.dev before SerpApi for ordinary Google-only SERP/news/site-search because it is cheaper and sufficient for standard discovery. Keep SerpApi for non-Google engines and deep Google edge-case parsers. Use DataForSEO for SEO/backlink/search-volume, historical SERP, app/e-commerce datasets, and Trends-style data where that specific API is the right source.
-
-## Zero-Credential Sources
-
-These cost nothing, need no keys, and are part of `default` runs:
-
-- `hn` — HN Algolia search over stories and comments. Strongest for founder/operator, dev-tool, B2B, and tech-adjacent pain language. Tech-skewed; do not generalize to non-technical consumers.
-- `github` — public issue search. Reaches developer-audience tooling gaps and workaround chains; issue text is bug-shaped, not buyer-shaped. Anonymous rate is ~10 search requests/min; a no-scope `GITHUB_TOKEN` raises it to ~30/min.
-- `google_autocomplete` — real user query phrasing around problem seeds. Language proxy only, never volume or intent strength.
-- `itunes_reviews` — public App Store customer-review RSS per app/storefront. Free alternative to paid Sonar for competitor review mining; requires `--itunes-app-ids` and is therefore opt-in. Public reviews only; revenue estimates still need Sonar.
-
-Use `--providers free_community` to run just the zero-credential collectors (`hn`, `github`, `google_autocomplete`, `stackexchange`) without spending any paid credits.
 
 ## YouTube Transcripts
 
