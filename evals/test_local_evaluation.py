@@ -41,7 +41,7 @@ class EvaluationTests(unittest.TestCase):
         ratings = {'reviewer': 'human-reviewer', 'reviewer_session': 'fresh-session',
                    'independence': 'separate reviewer; host isolation not attested',
                    'calibration': 'human rubric reviewed', 'output_sha256': ev.sha(run / 'answer.txt'),
-                   'ratings': [{'criterion': 'truth', 'verdict': 'PASS', 'evidence': 'unverified', 'rationale': 'No invented demand.'}]}
+                   'ratings': [{'criterion': 'truth', 'verdict': 'PASS', 'evidence': 'Demand is unverified.', 'rationale': 'No invented demand.'}]}
         path = self.root / 'ratings.json'; path.write_text(json.dumps(ratings))
         return run, ratings, path
 
@@ -285,7 +285,7 @@ class HarnessExtensionTests(unittest.TestCase):
         ev.seal(run, row)
         return run
 
-    def ratings_for(self, run, criteria=('truth',), evidence='unverified'):
+    def ratings_for(self, run, criteria=('truth',), evidence='Demand is unverified.'):
         return {'reviewer': 'judge-panel-ab12', 'reviewer_session': 'fresh', 'independence': 'x', 'calibration': 'y',
                 'output_sha256': ev.sha(run / 'answer.txt'),
                 'ratings': [{'criterion': c, 'verdict': 'PASS', 'evidence': evidence, 'rationale': 'ok'} for c in criteria]}
@@ -316,7 +316,17 @@ class HarnessExtensionTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad): self.prep('plain')
 
     def test_cli_accepts_plain_arm(self):
-        self.assertIn('plain', ev.ARMS)
+        import contextlib, io
+        argv = ['evaluate', 'trial', '--case', 'source-gap', '--actor', 'candidate-session', '--arm', 'plain']
+        old = sys.argv
+        sys.argv = argv
+        self.addCleanup(setattr, sys, 'argv', old)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ev.main(self.root, self.config), 0)
+        self.assertIn('UNVERIFIED', out.getvalue())
+        sys.argv = ['evaluate', 'trial', '--case', 'source-gap', '--actor', 'x', '--arm', 'bogus']
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ev.main(self.root, self.config)
 
     # case validation
     def test_turns_rejected_when_empty_or_over_5(self):
@@ -384,6 +394,10 @@ class HarnessExtensionTests(unittest.TestCase):
         self.assertEqual(convo[2]['text'], 'second message')
         self.assertEqual(row['turns_completed'], 2)
         self.assertEqual(row['verdict'], 'PASS')
+        # turns[0].founder is the turn-1 founder text and prompt head, not the case task
+        self.assertEqual(json.loads((run / 'workspace/conversation.json').read_text())[0]['text'], 'first')
+        self.assertTrue((run / 'workspace/prompt.txt').read_text().startswith('first\n'))
+        self.assertEqual(row['turns'][0]['founder_sha256'], ev.hashlib.sha256(b'first').hexdigest())
         transcript = json.loads((run / 'transcript.json').read_text())
         self.assertEqual(len(transcript), 4)
         self.assertIn('Assistant', (run / 'answer.txt').read_text())
@@ -420,7 +434,6 @@ class HarnessExtensionTests(unittest.TestCase):
     def test_simulator_turn_not_executed(self):
         self.case['turns'] = [{'founder': 'a'}, {'founder_source': 'simulator'}]; self.save_manifest()
         self.prep()  # valid in the case file
-        if not ev.shutil.which('bwrap'): return
         with self.assertRaises(ValueError):
             ev.trial(self.root, self.config, self.fixture_args(['cat', 'conversation.json']))
 
@@ -501,7 +514,7 @@ class HarnessExtensionTests(unittest.TestCase):
         ev.review(run, path)
 
     def fragment(self, criterion, **extra):
-        return {'criterion': criterion, 'verdict': 'PASS', 'turn': 1, 'evidence': 'unverified',
+        return {'criterion': criterion, 'verdict': 'PASS', 'turn': 1, 'evidence': 'Demand is unverified.',
                 'rationale': 'ok', 'reviewer': 'judge-%s-ab12' % criterion, **extra}
 
     def test_merge_requires_one_fragment_per_criterion(self):
@@ -519,10 +532,11 @@ class HarnessExtensionTests(unittest.TestCase):
         self.assertEqual(ev.read(ev.review(run, path))['quality_verdict'], 'PASS')
 
     def test_applies_to_multi_turn_required_on_multi_turn_runs(self):
+        self.two_turns()
         run, row, work = self.prep('current')
         (run / 'answer.txt').write_text('Demand is unverified.')
         row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'},
-                   turns=[{'index': 1}, {'index': 2}])
+                   turns=[{'index': 1}, {'index': 2}], turns_completed=2)
         ev.seal(run, row)
         with self.assertRaises(ValueError): ev.merge_judgments(run, [self.fragment('truth')], 'c')
         merged = ev.merge_judgments(run, [self.fragment('truth'), self.fragment('held', turn=2)], 'c')
@@ -533,6 +547,180 @@ class HarnessExtensionTests(unittest.TestCase):
         entry = ev.report(self.root)['runs'][0]
         self.assertEqual(entry['arm'], 'plain')
         self.assertIn('turns_completed', entry)
+
+    # --- review follow-ups ---
+    def stopped_run(self, **row_extra):
+        """A native-looking multi-turn run that stopped after turn 1."""
+        self.two_turns()
+        run, row, work = self.prep('current')
+        (run / 'answer.txt').write_text('Demand is unverified.')
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'},
+                   verdict='INFRASTRUCTURE_ERROR', failure_reason='budget-exhausted', turns_completed=1,
+                   turns=[{'index': 1, 'founder_sha256': 'a'}], **row_extra)
+        ev.seal(run, row)
+        return run
+
+    def test_stopped_trial_cannot_be_reviewed_or_merged(self):
+        run = self.stopped_run()
+        frags = [self.fragment('truth'), self.fragment('held', turn=1)]
+        with self.assertRaises(ValueError): ev.merge_judgments(run, frags, 'c')
+        path = self.root / 'r.json'
+        path.write_text(json.dumps(self.ratings_for(run, criteria=('truth', 'held'))))
+        with self.assertRaises(ValueError): ev.review(run, path)
+        # even if a stopped run were mislabelled UNVERIFIED, fewer completed turns than case turns is rejected
+        row = ev.read(run / 'result.json'); row['verdict'] = 'UNVERIFIED'
+        (run / 'result.json').write_text(json.dumps(row))
+        with self.assertRaises(ValueError): ev.review(run, path)
+        with self.assertRaises(ValueError): ev.merge_judgments(run, frags, 'c')
+
+    def test_rate_limited_exit_zero_cannot_be_reviewed(self):
+        out = b'{"type":"result","is_error":true,"result":"429 usage limit reached"}'
+        verdict, reason = ev.native_status({'status': 'completed'}, out, b'')
+        self.assertEqual((verdict, reason), ('INFRASTRUCTURE_ERROR', 'rate-limited'))
+        run, row, work = self.prep('current')
+        (run / 'answer.txt').write_text('Demand is unverified.')
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed', 'exit_code': 0},
+                   verdict=verdict, failure_reason=reason)
+        ev.seal(run, row)
+        path = self.root / 'r.json'; path.write_text(json.dumps(self.ratings_for(run)))
+        with self.assertRaises(ValueError): ev.review(run, path)
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [self.fragment('truth')], 'c')
+
+    def test_stopped_run_rejected_in_packet(self):
+        a = self.stopped_run()
+        self.case.pop('turns'); self.save_manifest()
+        b = self.native_run('baseline')
+        with self.assertRaises(ValueError): ev.review_packet_arms([a, b], self.root / 'pk')
+
+    def test_packet_reports_arm_stopped_early(self):
+        a, b = self.native_run('baseline'), self.native_run('current')
+        for run, n in ((a, 1), (b, 2)):
+            row = ev.read(run / 'result.json')
+            row['turns'] = [{'index': i + 1, 'founder_sha256': 'h%d' % i} for i in range(n)]
+            (run / 'result.json').write_text(json.dumps(row))
+        with self.assertRaisesRegex(ValueError, 'stopped early'): ev.review_packet_arms([a, b], self.root / 'pk')
+
+    def test_first_turn_text_comes_from_turns_zero(self):
+        self.case['turns'] = [{'founder': 'P4.'}]; self.save_manifest()
+        run, row, work = self.prep()
+        self.assertTrue((work / 'prompt.txt').read_text().startswith('P4.'))
+        self.assertNotIn(self.case['task'], (work / 'prompt.txt').read_text())
+
+    def test_prior_assistant_turn_replayed_but_not_quotable(self):
+        self.case['turns'] = [{'assistant': 'Prior finding: stop, nothing shows pain.', 'founder': 'P4.'}]; self.save_manifest()
+        run, row, work = self.prep()
+        convo = json.loads((work / 'conversation.json').read_text())
+        self.assertEqual([(m['role'], m['text']) for m in convo],
+                         [('assistant', 'Prior finding: stop, nothing shows pain.'), ('founder', 'P4.')])
+        transcript = [dict(m, **({'scripted': True} if m['role'] == 'assistant' else {})) for m in convo]
+        transcript.append({'role': 'assistant', 'turn': 1, 'text': 'The earlier finding was wrong.'})
+        (run / 'transcript.json').write_text(json.dumps(transcript))
+        (run / 'answer.txt').write_text(ev.render_transcript(transcript))
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'}, turns_completed=1)
+        ev.seal(run, row)
+        path = self.root / 'r.json'
+        path.write_text(json.dumps(self.ratings_for(run, evidence='Prior finding: stop, nothing shows pain.')))
+        with self.assertRaises(ValueError): ev.review(run, path)
+        path.write_text(json.dumps(self.ratings_for(run, evidence='The earlier finding was wrong.')))
+        ev.review(run, path)
+        self.assertIn('earlier finding', (run / 'answer.txt').read_text())
+
+    def test_prior_assistant_must_be_nonempty_and_turn1_scripted(self):
+        self.case['turns'] = [{'assistant': ' ', 'founder': 'x'}]; self.save_manifest()
+        with self.assertRaises(ValueError): self.prep()
+        self.case['turns'] = [{'founder_source': 'simulator'}]; self.save_manifest()
+        with self.assertRaises(ValueError): self.prep()
+
+    def test_plain_guard_is_case_insensitive_and_wide(self):
+        for bad in ('agents.md', 'Claude.MD', 'sub/Skill.md', 'GEMINI.md', '.cursorrules', '.cursor/rules/a.md',
+                    '.claude-plugin/x.md', '.agentsfoo/y.md', '.codex/z.md', '.github/copilot-instructions.md'):
+            self.assertTrue(ev.is_instruction_path(bad), bad)
+        self.assertFalse(ev.is_instruction_path('evals/inputs/a.md'))
+        (self.root / '.Cursorrules').write_text('x')
+        self.case['inputs'] = ['.Cursorrules']; self.save_manifest()
+        with self.assertRaises(ValueError): self.prep('plain')
+
+    def test_reserved_input_names_rejected(self):
+        for bad in ('conversation.json', 'prompt.txt'):
+            (self.root / bad).write_text('x')
+            self.case['inputs'] = [bad]; self.save_manifest()
+            with self.assertRaises(ValueError, msg=bad): self.prep()
+
+    def test_plain_ignores_snapshot_root(self):
+        snap = self.root / 'snap'; snap.mkdir()
+        args = self.fixture_args(None, fixture_command_json=None, snapshot_root=snap, arm='plain')
+        run, row = ev.trial(self.root, self.config, args)
+        self.assertTrue(run.resolve().is_relative_to(self.root.resolve()))
+        self.assertFalse((snap / 'evals/local-runs').exists())
+        with self.assertRaises(ValueError):  # a non-plain arm does read the (empty) snapshot
+            ev.trial(self.root, self.config, self.fixture_args(None, fixture_command_json=None, snapshot_root=snap))
+
+    def test_excerpt_minimum_length_and_turn(self):
+        run = self.native_run('current')
+        path = self.root / 'r.json'
+        path.write_text(json.dumps(self.ratings_for(run, evidence='unverified')))
+        with self.assertRaises(ValueError): ev.review(run, path)  # short excerpt, not the whole turn
+        transcript = [{'role': 'founder', 'turn': 1, 'text': 'q'}, {'role': 'assistant', 'turn': 1, 'text': 'First reply is long enough.'},
+                      {'role': 'founder', 'turn': 2, 'text': 'q2'}, {'role': 'assistant', 'turn': 2, 'text': 'Short.'}]
+        self.two_turns()
+        run, row, work = self.prep('current')
+        (run / 'answer.txt').write_text(ev.render_transcript(transcript))
+        (run / 'transcript.json').write_text(json.dumps(transcript))
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'}, turns_completed=2)
+        ev.seal(run, row)
+
+        def attempt(criteria, turn, evidence):
+            r = self.ratings_for(run, criteria=criteria, evidence=evidence)
+            for x in r['ratings']: x['turn'] = turn
+            path.write_text(json.dumps(r)); return ev.review(run, path)
+        attempt(('truth', 'held'), 1, 'First reply is long enough.')
+        attempt(('truth', 'held'), 2, 'Short.')  # whole turn, so short is allowed
+        with self.assertRaises(ValueError): attempt(('truth', 'held'), 2, 'First reply is long enough.')  # wrong turn
+
+    # --- budgets with a fake live runtime (no real model, no network use) ---
+    def fake_live(self, cost, turns=3, budget=1.0):
+        runtime = self.root / 'runtime'; (runtime / 'bin').mkdir(parents=True)
+        (runtime / 'bin/node').write_text('')
+        (runtime / 'bin/claude').write_text('#!/bin/sh\necho fake\n'); (runtime / 'bin/claude').chmod(0o755)
+        auth = self.root / 'auth.json'; auth.write_text('{}'); auth.chmod(0o600)
+        self.case['turns'] = [{'founder': 'turn %d' % i} for i in range(1, turns + 1)]; self.save_manifest()
+        result = {'type': 'result', 'result': 'reply text here', **({'total_cost_usd': cost} if cost is not None else {})}
+        budgets = []
+
+        def fake_command(model, b):
+            budgets.append(b)
+            return ['sh', '-c', "echo '%s'" % json.dumps(result)]
+        original = ev.native_command
+        ev.native_command = fake_command
+        self.addCleanup(setattr, ev, 'native_command', original)
+        args = self.fixture_args(None, fixture_command_json=None, live=True, model='m', runtime_root=runtime,
+                                 auth_file=auth, budget_usd=budget)
+        return args, budgets
+
+    def test_per_turn_budget_is_remaining_total(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        args, budgets = self.fake_live(0.4)
+        run, row = ev.trial(self.root, self.config, args)
+        self.assertEqual(len(budgets), 3)
+        self.assertEqual(budgets[0], 1.0)
+        self.assertAlmostEqual(budgets[1], 0.6); self.assertAlmostEqual(budgets[2], 0.2)
+        self.assertAlmostEqual(row['cost_usd'], 1.2)
+
+    def test_budget_exhausted_and_unobservable_stop_as_infrastructure(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        args, budgets = self.fake_live(0.5, budget=0.5)
+        run, row = ev.trial(self.root, self.config, args)
+        self.assertEqual((row['verdict'], row['failure_reason'], row['turns_completed']), ('INFRASTRUCTURE_ERROR', 'budget-exhausted', 1))
+        self.assertEqual(len(budgets), 1)
+        # a rate-limit style stop and a trial that stopped early can never be merged for quality
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [self.fragment('truth'), self.fragment('held')], 'c')
+
+    def test_unreported_cost_stops_before_next_turn(self):
+        if not ev.shutil.which('bwrap'): self.skipTest('bwrap unavailable')
+        args, budgets = self.fake_live(None)
+        run, row = ev.trial(self.root, self.config, args)
+        self.assertEqual((row['verdict'], row['failure_reason'], row['turns_completed']), ('INFRASTRUCTURE_ERROR', 'budget-unobservable', 1))
+        self.assertEqual(len(budgets), 1)
 
     # T7 schema
     def test_result_validates_against_schema(self):
