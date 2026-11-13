@@ -6,7 +6,7 @@ Sourced founder and operator playbooks for a specific business archetype: valida
 
 **Trigger.** When the idea is clear enough to identify its industry, business model and target customer, run this mode before strategic or launch recommendations. Reuse current research; narrow factual or execution requests do not trigger a full playbook study.
 
-For founder/SaaS discovery use [founder source candidates](founder-source-candidates.md) selectively; listed communities are not pre-approved promotion channels or verified audience sizes.
+For founder/SaaS discovery use [founder source candidates](../../../../config/precedent/founder-source-candidates.md) selectively; listed communities are not pre-approved promotion channels or verified audience sizes.
 
 ## Procedure
 

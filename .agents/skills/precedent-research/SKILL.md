@@ -9,7 +9,7 @@ One skill, one mode per former precedent specialist. The route ID picks the mode
 
 | Route ID | Mode | Use when | Read |
 |---|---|---|---|
-| `business-archetype-playbook-researcher` | playbook | lessons from comparable founders and operators of a business archetype (validation, first customers, pricing, launch, retention, scale) | [playbook](references/playbook.md), [founder source candidates](references/founder-source-candidates.md) for founder/SaaS discovery |
+| `business-archetype-playbook-researcher` | playbook | lessons from comparable founders and operators of a business archetype (validation, first customers, pricing, launch, retention, scale) | [playbook](references/playbook.md), [founder source candidates](../../../config/precedent/founder-source-candidates.md) for founder/SaaS discovery |
 | `growth-case-analyzer` | case | analysis of named companies that succeeded, failed, scaled or declined | [case](references/case.md) |
 
 ## Standing rules
