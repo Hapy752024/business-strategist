@@ -12,7 +12,7 @@ Separate observed customer behavior, interpretation, hypotheses and proposed act
 
 ## Weak-Evidence Check
 
-Use repo-root `references/evidence-registry.md`: downloads, signups, waitlists, engagement, press and partnerships are weak without retained customer value or contribution economics. Name weak claims explicitly and target the next proof through retention, repeat purchase, paid pilots or referral; do not amplify vanity signals.
+Apply repo-root `references/evidence-registry.md`; name weak claims explicitly and target the next proof (retention, repeat purchase, paid pilots); do not amplify vanity signals.
 
 ## Ambiguity and Unknowns
 
@@ -20,11 +20,7 @@ If the customer segment, product, buyer, price, geography, or business model is 
 
 If the user wants a fast draft, state assumptions and create a testable strategy, not a definitive one.
 
-If the user has not chosen a customer problem or segment and wants to discover opportunities, route first to `market-problem-discovery`. For unsupported demand claims about a chosen candidate, route to `idea-grill` and `evidence-scout`. For competitor positioning, route to `competitor-research` (scout and teardown modes).
-
-When business archetype, MVP/launch stage, first-customer motion, partnerships, or Europe/US/China expansion materially changes the strategy, route first to `positioning-gtm`; use this skill afterward for detailed positioning, funnel, channel, and campaign execution.
-
-When a consumer service needs customer-role objections, trust/redress review, package boundaries, pricing presentation, reviews, privacy, cancellation, or Europe/Germany/US adaptation, route first to `challenge-review` (customer-perspective mode). Its simulated customer voice is a hypothesis input, not customer evidence.
+Cross-skill routing follows the router (`business-strategist`). A simulated customer voice from `challenge-review` (customer-perspective mode) is a hypothesis input, not customer evidence.
 
 ## Minimum Inputs
 
@@ -217,11 +213,5 @@ For a full strategy request, produce:
 - Next seven-day action plan.
 
 For campaign-only requests, include the strategic assumptions first, then the campaign plan.
-
-## Suggested First Question
-
-If needed, ask:
-
-`Who is the specific buyer you want this marketing strategy to convert first?`
 
 For question-led content, use `references/customer-question-tracking.md`. Reviewed target-customer question IDs may bind to format briefs; supplier/hypothesis rows stay separate and unknown answers/outcomes stay unknown.

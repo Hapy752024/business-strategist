@@ -68,7 +68,7 @@ For content/SEO planning, `analyze_competitor_marketing.py --content-inventory -
 
 ## Commercial precedents
 
-For substantive chosen-idea validation select informative comparison markets, search in their language, inspect independent customers and failed outcomes, and assess local transfer conditions; funding remains a separate capital signal. Apply repo-root `references/research-data-and-precedents.md` for reviewed purchase, repeat-use, economics, funding, closure and failed-expansion observations. Preserve `commercial_precedent` on shortlisted entities; the existing landscape builder retains and renders this structure. Funding and existence alone do not prove commercial success or local demand. Use explicit native-language queries where needed.
+Apply repo-root `references/research-data-and-precedents.md`; preserve `commercial_precedent` on shortlisted entities. Funding and existence alone do not prove commercial success or local demand.
 
 ## Output and handoff
 

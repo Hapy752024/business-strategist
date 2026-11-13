@@ -40,30 +40,13 @@ Use Apify when the source is a public website, SERP, social/profile page, direct
 
 Use `tri_angle/fast-similarweb-scraper` only for web-first competitor context:
 
-- Rolling monthly visits.
-- Bounce rate, pages per visit, time on site.
-- Traffic sources.
-- Top countries and top keywords.
-- Global/category/country rank.
-
 Treat Similarweb-style traffic data as estimated share-of-attention context. Do not infer churn from one traffic decline; require repeated movement, corroborating signals, and a plausible business explanation.
 
 Use `compass/crawler-google-places` only for local, physical-location, retail, restaurant, clinic, hospitality, property, or REIT-style markets:
 
-- Location count and coverage.
-- Ratings, review counts, and review distribution.
-- Popular times/live occupancy when available.
-- Closure status, opening hours, price bracket, category, amenities.
-- Review text/tags for local service gaps.
-
 Do not run Google Maps enrichment for normal SaaS, pure digital products, or broad B2B ideas unless physical presence is part of the market.
 
 Use Sonar when monitoring mobile app-store competitors:
-
-- App rank/keyword movement.
-- App reviews.
-- Metadata, screenshot, release, price/IAP, or category changes.
-- Revenue estimates as weak monetization context.
 
 Use Firecrawl for one-off page snapshots or when the user does not need scheduled Apify Actor runs.
 

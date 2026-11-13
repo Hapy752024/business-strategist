@@ -119,12 +119,6 @@ For a quick answer, produce:
 - Biggest risk.
 - Next action this week.
 
-## Suggested First Question
-
-If needed, ask:
-
-`Will the test touch real customer financial/insurance data, money movement, eligibility, underwriting, claims, or advice, and in which jurisdiction?`
-
 ## Sources
 
 Source for artifact distinctions (POCs test feasibility, prototypes experience, pilots realistic stakeholder use): https://www.simonoregan.com/essays/poc-prototype-mvp-pilot. Paid pilots with clear goals keep conversion momentum so legal and security work is not discovered after the pilot: https://www.heavybit.com/library/article/saas-poc-paid-pilot-program.

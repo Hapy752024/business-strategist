@@ -8,14 +8,6 @@ Use `idea-grill` only after the user chooses a candidate problem-segment pocket.
 
 ## Mode Selection
 
-Choose market discovery without asking when the user explicitly asks to explore a market, find customer problems, identify overlooked segments, analyse recurring complaints, or investigate a rough domain.
-
-Choose idea validation when the user supplies a candidate problem/segment and asks whether it is worth pursuing, wants to test a solution, or asks for a business/MVP plan.
-
-When intent is genuinely ambiguous, ask exactly one question and wait:
-
-`Do you want market discovery—find evidence-backed customer problems and segments from this area—or idea validation—pressure-test a specific customer/problem hypothesis?`
-
 Do not ask intake questions such as buyer, willingness to pay, or current workaround before an explicit discovery run. Ask one narrow scope question only if geography, language, or the market definition would materially change the sources; otherwise state and label the initial scope assumption.
 
 When the request also asks which opportunity the founder should pursue, apply repo-root `references/strategic-positioning.md` before prioritisation. Reuse supplied founder preferences and constraints; ask only a missing decision-changing input. Broad problem discovery can proceed without requiring the founder to invent a pain in advance. Give viable candidates comparable initial coverage and distinguish public-evidence salience from business attractiveness.
@@ -29,15 +21,7 @@ When the request also asks which opportunity the founder should pursue, apply re
    python3 scripts/evidence_scout/discover_market_problems.py --topic "<market or domain>" --focus "<optional hunch>" --geo <AUTO|country> --language <language> --topic-keywords "<short local phrase>" --query-plan "<reviewed plan.json>" --providers "<plan providers>" --limit <allocated total> --results-per-query <depth> --collect
    ```
 
-3. Before substantial collection, run the required routing and runtime checks:
-
-   ```bash
-   python3 scripts/capability_lookup.py --question "discover recurring customer problems and segments in <market>" --compact
-   python3 scripts/validate_apis/run_all.py
-   python3 scripts/evidence_scout/provider_doctor.py --json
-   ```
-
-   Use suitable default and paid sources; customer-evidence API spending is standing-authorized without a monetary cap. Disclose credit/access gaps and use valid fallbacks. This does not authorize deceptive/private access, recruitment or advertising.
+3. Before substantial collection, run the `evidence-scout` workflow's Execution Rule checks (`capability_lookup.py`, `validate_apis/run_all.py`, `provider_doctor.py --json`). Paid research API spend is pre-authorized; disclose credit/access gaps and use valid fallbacks. This does not authorize deceptive/private access, recruitment or advertising.
 
 4. Inspect `<run>/evidence/research_plan.md`, `summary.json`, `report.md`, `evidence.jsonl`, `irrelevant.jsonl`, and provider alerts. Apply repo-root `references/customer-voice.md`: review source-linked experiences, always cover topic-led discovery, and add entity feedback as verified alternatives emerge. Unknown segments remain explicit hypotheses.
 5. Inspect original speakers and rejected leads. Refine vocabulary/source choices with located evidence, preserve the initial run and parent plan digest, and count fresh useful sources separately from rediscoveries. Synthesize the sources into `<run>/market-discovery-report.md`. Replace every template placeholder. Cite the evidence IDs or source URLs for material claims.
@@ -80,9 +64,7 @@ Counts describe the sample, not importance or prevalence. Preserve rare high-con
 
 ## Analysis Rules
 
-- Public posts, reviews, search signals, and comments are discovery signals, not proof of demand or willingness to pay.
 - Treat repeated independent pain plus a workaround, spend, risk, or lost time as stronger than engagement, views, or one dramatic complaint.
-- Treat competitor, provider, and editorial content as context about alternatives; do not treat it as customer demand.
 - Call an area a **candidate** opportunity by default. Use “potentially underserved” only when the report shows a recurring job, a consequential workaround or dissatisfaction pattern, and a concrete gap in current alternatives. State the uncertainty beside the claim.
 - Do not use demographic stereotypes to invent segments. Segment by trigger, job, consequence of failure, decision role, current workaround, and reachable community.
 - Apply the latent-outcome comparison in repo-root `references/customer-voice.md` within existing candidate findings: shortfall, consequence, competing explanation and disconfirming test. Distinguish adequate service from insufficient evidence; neither requires a manufactured opportunity.
@@ -104,16 +86,8 @@ The final `market-discovery-report.md` must include these headings:
 
 The `--finalize` gate rejects reports missing any heading or the `Reachability bias:` line-item.
 
-The final response should lead with the report path and the evidence truth, then ask one choice question. Do not bury failed providers or source gaps.
-
 Closing-question rule: end the response with exactly one question — the first unresolved item from the run's `evidence/assumptions.md` verification sequence when one exists, otherwise the candidate choice question — and wait for the answer before asking anything else. Never stack questions.
 
 ## Handoff and research rules (moved from SKILL.md)
 
 When a selected candidate becomes a registered Business case, pass material findings and answered founder questions to the case-insights owner under repo-root `references/case-insights.md`. Keep discovery artifacts in their normal research location.
-
-The user’s requested outcome governs the study. For a topic or segment pain-point question, explain customer experiences and uncertainty without inventing a product or business. For a supplied idea, route to idea validation and challenge that idea; relevant similar companies are optional evidence, not a prompt to import one. Use the complementary methods in repo-root `references/opportunity-research-approaches.md` only when they contribute distinct evidence.
-
-For substantive Business research, read repo-root `references/research-data-and-precedents.md`. Select official statistics and studies by the decision, combine them with separately reviewed customer voice, and retain international applicability and relevant investor signals. Metadata is discovery until original findings are reviewed.
-
-For customer-journey analysis, read repo-root `references/journey-activation-and-measurement.md`, section 1 (shared repository dependency). Record sourced touchpoints and candidate ad/tool/partner hooks with access, next action and measurement; keep intervention hypotheses separate from observed pain. Research does not select a campaign.

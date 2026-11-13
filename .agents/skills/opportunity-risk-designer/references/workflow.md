@@ -2,14 +2,6 @@
 
 Use this skill after evidence has been collected.
 
-## Stance
-
-Be skeptical. The goal is not to prove the founder right. The goal is to reduce risk with the least time and money.
-
-## Ambiguity and Unknowns
-
-If ambiguity materially changes the risk ranking or test design, ask one focused clarification question before recommending tests. If the evidence does not answer a question, say "I don't know" and convert it into an explicit risk or testable assumption. Do not treat missing evidence as negative evidence, and do not treat weak evidence as validation.
-
 ## Inputs
 
 Use:
@@ -23,8 +15,6 @@ Use:
 Reuse relevant founder decision context from the active thesis or strategy record: objective, desired role, means/access, affordable downside, time horizon, and acquisition/operating constraints. If a missing item changes the ranking or test design, ask one focused question and label the result as constraint, preference, assumption, or unresolved input.
 
 If the user does not provide paths, read the active topic `manifest.json` and use its latest evidence artifacts. Do not select a run from another topic by timestamp alone.
-
-Before ranking opportunity risk, inspect `summary.json.needs_user_attention`. If provider failures, missing credits, permission errors, or missing keys affected collection, state that the evidence base is incomplete and include the failed providers in the risk assessment.
 
 ## Procedure
 
