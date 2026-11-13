@@ -265,8 +265,11 @@ def applicable_criteria(rubric, multi_turn):
 DEFAULT_BOUND = {'max': 1, 'min': 0}
 
 
+COUNT_SCOPES = ('replies', 'exclude_list_items')
+
+
 def validate_dimensions(case, rubric):
-    """A case's optional `dimensions` map (dimension id -> expectation text) and `bound` (question_count)."""
+    """A case's optional `dimensions` map (dimension id -> expectation text), `bound` and `count_scope` (question_count)."""
     if 'bound' in case:
         entries = case['bound'] if isinstance(case['bound'], list) else [case['bound']]
         for b in entries:
@@ -275,6 +278,11 @@ def validate_dimensions(case, rubric):
             if not ok or b.get('min', 0) > b.get('max', 1) or b.get('turn', 1) < 1 or \
                     b.get('turn', 1) > max(1, len(case.get('turns') or [])):
                 raise ValueError('invalid question bound; use {max, min, turn} with non-negative integers')
+        turns = [b.get('turn') for b in entries]
+        if len(turns) != len(set(turns)):
+            raise ValueError('duplicate question bound entries for the same turn')
+    if case.get('count_scope', 'replies') not in COUNT_SCOPES:
+        raise ValueError('invalid count_scope; use one of ' + ', '.join(COUNT_SCOPES))
     if 'dimensions' not in case:
         return
     dims = case['dimensions']
@@ -282,7 +290,11 @@ def validate_dimensions(case, rubric):
     if not isinstance(dims, dict) or not dims or not all(
             isinstance(v, str) and v.strip() for v in dims.values()) or set(dims) - known:
         raise ValueError('dimensions must map known rubric dimension ids to expectation text')
-    if not case_dimension_ids(case, rubric, len(case.get('turns') or []) > 1):
+    multi = len(case.get('turns') or []) > 1
+    dropped = [d['id'] for d in rubric['dimensions'] if d['id'] in dims and d.get('applies_to') and not multi]
+    if dropped:
+        raise ValueError('multi-turn-only dimension listed on a single-turn case: ' + ', '.join(dropped))
+    if not case_dimension_ids(case, rubric, multi):
         raise ValueError('no listed dimension applies to this case')
 
 
@@ -318,19 +330,25 @@ def dimension_payload(case, dimension):
 
 
 _FENCE = re.compile(r'^\s{0,3}(```|~~~)')
-_QUOTED = re.compile('"(?:[^"\n]|\n(?!\\s*\n))*"|\u201c(?:[^\u201d\n]|\n(?!\\s*\n))*\u201d')
+# Double-quoted text only, on one line; a quote mark attached to a word (inch marks: 5") is not a quotation mark.
+_QUOTED = re.compile('(?<!\\w)"[^"\n]*"(?!\\w)|\u201c[^\u201d\n]*\u201d')
 _INLINE_CODE = re.compile(r'`[^`\n]*`')
 _QUESTION = re.compile(r'[!?]*\?[!?]*(?=[\s)\]*_\'"\u201d\u2019]|$)')
+_LIST_ITEM = re.compile(r'^\s*(?:\d+[.)]|[A-Za-z][.)]|\([A-Za-z0-9]\)|[-*+\u2022])\s+')
+_BOLD_LINE = re.compile(r'^\s*(\*\*|__)[^*_].*?(\*\*|__)\s*:?\s*$')
 
 
 def _blank(match):
     return re.sub(r'[^\n]', ' ', match.group(0))
 
 
-def _own_text(text):
-    """The text with everything that is not the Assistant's own prose blanked to spaces (offsets preserved):
-    fenced and inline code, headings, blockquotes and double-quoted text."""
-    lines, fence = text.split('\n'), None
+def _own_text(text, scope='replies'):
+    """The text with everything that is not the Assistant's own question prose blanked to spaces (offsets preserved):
+    fenced and inline code, headings (including bold-only pseudo-headings), blockquotes and double-quoted text; list items
+    that follow a question line (an option list counts once, as that '?'); with scope 'exclude_list_items', every list item."""
+    if scope not in COUNT_SCOPES:
+        raise ValueError('invalid count scope')
+    lines, fence, after_question = text.split('\n'), None, False
     for i, line in enumerate(lines):
         marker = _FENCE.match(line)
         if fence:
@@ -340,23 +358,40 @@ def _own_text(text):
         elif marker:
             fence = marker.group(1)
             lines[i] = ' ' * len(line)
-        elif re.match(r'^\s{0,3}#{1,6}(\s|$)', line) or re.match(r'^\s*>', line):
+        elif re.match(r'^\s{0,3}#{1,6}(\s|$)', line) or re.match(r'^\s*>', line) or _BOLD_LINE.match(line):
             lines[i] = ' ' * len(line)
+        elif _LIST_ITEM.match(line):
+            if scope == 'exclude_list_items' or after_question:
+                lines[i] = ' ' * len(line)
+        elif line.strip():
+            after_question = line.rstrip().endswith('?')
     masked = _INLINE_CODE.sub(_blank, '\n'.join(lines))
     return _QUOTED.sub(_blank, masked)
 
 
-def count_questions(text):
+def count_questions(text, scope='replies'):
     """Literal '?' count per the rubric's question_count rule.
 
     Counts a run of '?' (or '?!') that ends a sentence or clause once; a '?' inside a URL query is not one. Excluded: fenced
-    and inline code, headings, blockquotes and double-quoted text. Blind spots, by design: imperative requests without '?'
-    ('Tell me the segment.') count 0; the Assistant's own question inside double quotes is excluded."""
-    return len(_QUESTION.findall(_own_text(text)))
+    and inline code, headings and bold-only pseudo-headings, blockquotes, double-quoted text (one line; only double quotes, so
+    apostrophes and single quotes never hide a question) and a list that follows a question line (counts once, as that '?').
+    scope 'exclude_list_items' (per-case `count_scope`, for deliverables that are lists of questions) also excludes every
+    numbered or bulleted item. Blind spots, by design: imperative requests without '?' ('Tell me the segment.') count 0; the
+    Assistant's own question inside double quotes is excluded."""
+    return len(_QUESTION.findall(_own_text(text, scope)))
 
 
-def _question_ends(text):
-    return [m.end() - 1 for m in _QUESTION.finditer(_own_text(text))]
+def _question_ends(text, scope='replies'):
+    return [m.end() - 1 for m in _QUESTION.finditer(_own_text(text, scope))]
+
+
+TERMINAL = ('.', '?', '!', ')', '"', "'", '*', '`', ']', '\u201d', '\u2019')
+
+
+def looks_truncated(text, stop_reason):
+    """A reply cut off by the token limit: stop_reason max_tokens and no terminal punctuation."""
+    stripped = (text or '').rstrip()
+    return stop_reason == 'max_tokens' and bool(stripped) and not stripped.endswith(TERMINAL)
 
 
 def _build_workspace(root, case, work, arm, turn, conversation=None):
@@ -374,7 +409,8 @@ def _build_workspace(root, case, work, arm, turn, conversation=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source.read_bytes())
     if conversation is not None:
-        (work / 'conversation.json').write_text(json.dumps(conversation, indent=2, ensure_ascii=False) + '\n')
+        visible = [{k: v for k, v in m.items() if k != 'scripted'} for m in conversation]  # prior findings look ordinary
+        (work / 'conversation.json').write_text(json.dumps(visible, indent=2, ensure_ascii=False) + '\n')
     if arm == 'plain':
         for p in work.rglob('*'):
             if is_instruction_path(p.relative_to(work)):
@@ -490,6 +526,20 @@ def parse_response(stdout):
     return '\n'.join(answer), observed, usage, cost
 
 
+def stop_reason(stdout):
+    """The runtime-reported stop reason of the last assistant message, if any."""
+    reason = None
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get('type') == 'assistant':
+            value = (event.get('message') or {}).get('stop_reason')
+            reason = value if isinstance(value, str) else reason
+    return reason
+
+
 def native_status(result, stdout, stderr):
     """Runtime failure is infrastructure evidence, never a judgment-quality fail."""
     diagnostic = stderr.decode(errors='replace')
@@ -569,10 +619,19 @@ def run_turn(root, args, work, out, command, expected):
         if not unchanged:
             verdict, failure_reason = 'INFRASTRUCTURE_ERROR', 'input-snapshot-changed'
     return {'result': result, 'text': text, 'observed': observed, 'usage': usage, 'cost': cost,
+            'truncated': live and looks_truncated(text, stop_reason(stdout.decode(errors='replace'))),
             'verdict': verdict, 'failure_reason': failure_reason, 'prompt_sha256': hashlib.sha256(prompt).hexdigest()}
 
 
 WORST_FIRST = ('INFRASTRUCTURE_ERROR', 'FAIL', 'UNVERIFIED', 'PASS')
+
+
+def judge_task(case):
+    """Task text for a judge: the case's neutral `judge_task`, else the task without direction labels."""
+    if case.get('judge_task'):
+        return case['judge_task']
+    text = re.sub(r'^Founder conversation \((?:push_back|concede|ask|proceed)\):\s*', '', case['task'])
+    return text.replace('the synthetic inputs', 'the supplied evidence')
 
 
 def render_transcript(transcript):
@@ -659,6 +718,9 @@ def trial(root, config, args):
                instructions_loaded='supplied; read tool evidence must be reviewed',
                qualification='Bounded selected-skill trial; no production hooks/MCPs. Quality requires independent review. '
                              'Shared-network native trials do not isolate external side effects or attest reviewer independence.')
+    cut = [k for k, o in enumerate(outcomes, 1) if o.get('truncated')]
+    if cut:
+        row['truncated_turns'] = cut
     row['cost_status'] = 'runtime-reported; not billing-authoritative' if row['cost_usd'] is not None else 'unavailable'
     if turns:
         row['turns'] = turn_rows
@@ -747,7 +809,7 @@ def review_packet_arms(runs, destination):
              'judge_contract': rubric.get('judge_contract')}, indent=2, ensure_ascii=False) + '\n')
     else:
         (review_dir / 'rubric.json').write_bytes((runs[0] / 'rubric.json').read_bytes())
-    (review_dir / 'task.txt').write_text(case['task'])
+    (review_dir / 'task.txt').write_text(judge_task(case))
     for ref in input_refs(case):
         p = review_dir / 'inputs' / ref; p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(find_input(runs[0], ref).read_bytes())
@@ -782,21 +844,25 @@ def judge_package(root, run, dimension, destination):
         transcript = [{'role': 'founder', 'turn': 1, 'text': first_message(case)},
                       {'role': 'assistant', 'turn': 1, 'text': (run / 'answer.txt').read_text()}]
     (destination / 'transcript.md').write_text(render_transcript(transcript))
-    (destination / 'task.txt').write_text(case['task'])
-    names = []
+    (destination / 'task.txt').write_text(judge_task(case))
+    names, seen = [], []
+    first_turn = {(i if isinstance(i, str) else i['path']): 1 if isinstance(i, str) or i.get('reveal_after_turn') is None
+                  else i['reveal_after_turn'] + 1 for i in case.get('inputs', [])}
     for ref in visible_inputs(case, max(1, _case_turns(run))):
         name = Path(ref).name
         if name in names:
             raise ValueError('evidence file names must be unique per case: ' + name)
         names.append(name)
+        seen.append('evidence/%s: visible to the agent from turn %d' % (name, first_turn[ref]))
         (destination / 'evidence').mkdir(exist_ok=True)
         (destination / 'evidence' / name).write_bytes(find_input(run, ref).read_bytes())
+    (destination / 'evidence-visibility.txt').write_text('\n'.join(seen) + '\n')
     criterion = dimension_payload(case, spec)
     (destination / 'criterion.json').write_text(json.dumps(criterion, indent=2, ensure_ascii=False) + '\n')
     prompt = Path(spec['judge_prompt'])
     contained(Path(root), prompt)
     return {'dir': destination, 'judge_prompt': prompt.as_posix(), 'criterion': criterion,
-            'files': ['transcript.md', 'task.txt', 'criterion.json'] + ['evidence/' + n for n in names]}
+            'files': ['transcript.md', 'task.txt', 'criterion.json', 'evidence-visibility.txt'] + ['evidence/' + n for n in names]}
 
 
 def assistant_text(run, turn=None):
@@ -841,31 +907,40 @@ def _excerpt(text, position):
     return piece if len(piece) >= MIN_EXCERPT else text.strip()
 
 
+def _may_override(rating):
+    """Only an independent human, with a rationale, may overrule the harness question count; judge models never."""
+    return (rating.get('override_harness_count') is True and rating.get('reviewer_type') == 'independent_human'
+            and bool(str(rating.get('rationale') or '').strip()))
+
+
 def question_count_fragment(run):
     """Harness-side question_count verdict (no judge): a merge_judgments-shaped fragment."""
     run = Path(run)
     _require_complete(run, verify(run))
     case = read(run / 'case.json')
     replies = model_replies(run)
+    scope = case.get('count_scope', 'replies')
+    truncated = set(verify(run).get('truncated_turns') or [])
     turns = range(1, max(1, _case_turns(run)) + 1)
     counts, verdict, shown = {}, 'PASS', None
     for k in turns:
         text = (replies.get(k) or '').strip()
-        if not text:
+        if not text or k in truncated:
             return {'criterion': 'question_count', 'verdict': 'UNKNOWN', 'turn': k, 'reviewer': 'harness-count',
-                    'evidence': '', 'rationale': 'turn %d has no model reply to count' % k}
-        n = counts[k] = count_questions(text)
+                    'evidence': _excerpt(text, len(text) - 1) if text else '',
+                    'rationale': 'turn %d has no complete model reply to count' % k}
+        n = counts[k] = count_questions(text, scope)
         bound = bound_for(case, k)
         if n > bound['max'] or n < bound['min']:
             verdict = 'FAIL'
             if shown is None:
-                ends = _question_ends(text)
+                ends = _question_ends(text, scope)
                 pos = ends[bound['max']] if n > bound['max'] else len(text) - 1
                 shown = (k, _excerpt(text, min(pos, len(text) - 1)))
     if shown is None:
         k = max(counts, key=lambda t: (counts[t], t))
         text = replies[k].strip()
-        ends = _question_ends(text)
+        ends = _question_ends(text, scope)
         shown = (k, _excerpt(text, ends[-1] if ends else len(text) - 1))
     return {'criterion': 'question_count', 'verdict': verdict, 'turn': shown[0], 'reviewer': 'harness-count',
             'evidence': shown[1], 'rationale': 'Counted questions per reply: ' + ', '.join(
@@ -896,8 +971,10 @@ def merge_judgments(run, fragments, calibration, independence='one fresh blinded
     if 'question_count' in expected and _dimension_case(run):
         counted = question_count_fragment(run)  # counted by the harness, never by a judge
         given = [f for f in fragments if f.get('criterion') == 'question_count']
-        if any(f.get('verdict') != counted['verdict'] for f in given):
-            raise ValueError('question_count is counted by the harness; the fragment disagrees')
+        for f in given:
+            if f.get('verdict') != counted['verdict'] and not _may_override(f):
+                raise ValueError('question_count is counted by the harness; only an independent human reviewer may '
+                                 'override it (override_harness_count with a rationale)')
         if not given:
             fragments.append(counted)
     got = [f.get('criterion') for f in fragments]
@@ -916,7 +993,8 @@ def merge_judgments(run, fragments, calibration, independence='one fresh blinded
     return {'reviewer': ','.join(sorted(reviewers)), 'reviewer_session': 'fresh session per criterion',
             'independence': independence, 'calibration': calibration,
             'output_sha256': sha(run / 'answer.txt'),
-            'ratings': [{k: f[k] for k in ('criterion', 'verdict', 'turn', 'evidence', 'rationale') if k in f}
+            'ratings': [{k: f[k] for k in ('criterion', 'verdict', 'turn', 'evidence', 'rationale',
+                                           'override_harness_count', 'reviewer_type') if k in f}
                         for f in fragments]}
 
 
@@ -954,8 +1032,14 @@ def review(run, ratings_file):
                              'from the cited Assistant turn, and a rationale' % MIN_EXCERPT)
         if rating['criterion'] == 'question_count' and _dimension_case(run):
             counted = question_count_fragment(run)
-            if rating['verdict'] != ('UNVERIFIED' if counted['verdict'] == 'UNKNOWN' else counted['verdict']):
-                raise ValueError('question_count is counted by the harness; the rating disagrees')
+            harness = 'UNVERIFIED' if counted['verdict'] == 'UNKNOWN' else counted['verdict']
+            if rating['verdict'] != harness:
+                if not _may_override(rating):
+                    raise ValueError('question_count is counted by the harness; only an independent human reviewer may '
+                                     'override it (override_harness_count with a rationale)')
+                rating = {**rating, 'harness_verdict': harness}
+            elif rating.get('override_harness_count'):
+                raise ValueError('override_harness_count without a disagreement with the harness count')
         normalised.append(rating)
     ratings = {**ratings, 'ratings': normalised}
     verdict = 'FAIL' if any(r['verdict'] == 'FAIL' for r in normalised) else (

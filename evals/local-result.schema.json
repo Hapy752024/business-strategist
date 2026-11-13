@@ -103,6 +103,13 @@
       "type": "integer",
       "minimum": 0
     },
+    "truncated_turns": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
     "required_dimensions": {
       "type": "array",
       "items": {

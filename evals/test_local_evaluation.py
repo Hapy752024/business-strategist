@@ -777,6 +777,30 @@ class QuestionCountTests(unittest.TestCase):
     def test_url_query_is_not_a_question(self):
         self.assertEqual(ev.count_questions('See https://x.example/a?b=1 for data. Which one?'), 1)
 
+    def test_option_list_of_questions_after_one_question_counts_once(self):
+        self.assertEqual(ev.count_questions('Which segment fits?\n1. Clinics?\n2. Vets?'), 1)
+        self.assertEqual(ev.count_questions('Which segment fits?\n\n- Clinics?\n- Vets?\n\nThen why?'), 2)
+        self.assertEqual(ev.count_questions('Which segment fits?\na) Clinics?\nb) Vets?'), 1)
+        # a list that does not follow a question is counted
+        self.assertEqual(ev.count_questions('Consider these.\n1. Clinics?\n2. Vets?'), 2)
+
+    def test_bold_pseudo_headings_are_headings(self):
+        self.assertEqual(ev.count_questions('**What is the segment?**\n\nOne real question here?'), 1)
+        self.assertEqual(ev.count_questions('__Who pays?__'), 0)
+
+    def test_stray_quote_marks_cannot_hide_questions(self):
+        # inch marks: no pairing across sentences or lines
+        self.assertEqual(ev.count_questions('A 5" pipe fits. Which size do you need? A 6" pipe too.'), 1)
+        self.assertEqual(ev.count_questions('Stray " mark here\nWhich buyer pays?\nAnother " mark'), 1)
+        self.assertEqual(ev.count_questions('He wrote "why?" in the margin.'), 0)
+
+    def test_exclude_list_items_scope(self):
+        text = 'Here are the rewrites.\n1. What did you last do?\n2. How often does it happen?\n- Why then?'
+        self.assertEqual(ev.count_questions(text), 3)
+        self.assertEqual(ev.count_questions(text, 'exclude_list_items'), 0)
+        self.assertEqual(ev.count_questions(text + '\nAnything else?', 'exclude_list_items'), 1)
+        with self.assertRaises(ValueError): ev.count_questions(text, 'bogus')
+
     def test_documented_blind_spots(self):
         # An imperative request without '?' is not counted.
         self.assertEqual(ev.count_questions('Tell me the segment. Tell me the buyer.'), 0)
@@ -1014,7 +1038,11 @@ class DimensionCaseTests(unittest.TestCase):
         pkg = ev.judge_package(self.root, run, 'question_count', out)
         self.assertEqual(pkg['judge_prompt'], 'evals/judge-prompts/question_count.md')
         self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()),
-                         ['criterion.json', 'evidence/late.json', 'evidence/pack.json', 'task.txt', 'transcript.md'])
+                         ['criterion.json', 'evidence-visibility.txt', 'evidence/late.json', 'evidence/pack.json',
+                          'task.txt', 'transcript.md'])
+        visibility = (out / 'evidence-visibility.txt').read_text()
+        self.assertIn('evidence/pack.json: visible to the agent from turn 1', visibility)
+        self.assertIn('evidence/late.json: visible to the agent from turn 2', visibility)
         blob = '\n'.join(p.read_text() for p in out.rglob('*') if p.is_file())
         self.assertIn('Assistant (earlier finding) (turn 1):', blob)
         self.assertIn('"bound"', blob)
@@ -1035,6 +1063,84 @@ class DimensionCaseTests(unittest.TestCase):
         self.assertEqual((out / 'transcript.md').read_text(),
                          'Founder (turn 1):\n\nFounder task text.\n\nAssistant (turn 1):\n\nDemand is unverified.\n')
         self.assertFalse((out / 'evidence/late.json').exists())  # staged evidence not yet revealed
+
+    def test_count_scope_exclude_list_items(self):
+        reply = 'Here are the rewrites.\n1. What did you last do?\n2. How often does it happen?\n3. Why then?'
+        self.assertEqual(ev.question_count_fragment(self.native((reply,)))['verdict'], 'FAIL')
+        self.case['count_scope'] = 'exclude_list_items'; self.save()
+        self.assertEqual(ev.question_count_fragment(self.native((reply,)))['verdict'], 'PASS')
+        self.case['count_scope'] = 'bogus'; self.save()
+        with self.assertRaises(ValueError): self.prep()
+
+    def test_truncated_or_empty_reply_is_unknown(self):
+        self.case['turns'] = [{'founder': 'one'}]; self.save()
+        run, row, work = self.prep()
+        transcript = [{'role': 'founder', 'turn': 1, 'text': 'one'},
+                      {'role': 'assistant', 'turn': 1, 'text': 'Which buyer pays for the'}]
+        (run / 'transcript.json').write_text(json.dumps(transcript))
+        (run / 'answer.txt').write_text(ev.render_transcript(transcript))
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'},
+                   turns_completed=1, truncated_turns=[1])
+        ev.seal(run, row)
+        self.assertEqual(ev.question_count_fragment(run)['verdict'], 'UNKNOWN')
+        self.assertTrue(ev.looks_truncated('Which buyer pays for the', 'max_tokens'))
+        self.assertFalse(ev.looks_truncated('Which buyer pays?', 'max_tokens'))
+        self.assertFalse(ev.looks_truncated('Which buyer pays for the', 'end_turn'))
+
+    def disagreeing(self, **extra):
+        run = self.native(('Which buyer? Which segment? Which price?',))
+        quoted = 'Which buyer? Which segment? Which price?'
+        ratings = self.ratings(run, ['groundedness', 'question_count'], evidence=quoted)
+        ratings['ratings'][1].update(extra)  # verdict PASS contradicts the harness FAIL
+        return run, ratings
+
+    def test_only_an_independent_human_can_override_the_harness_count(self):
+        for extra in ({}, {'override_harness_count': True, 'rationale': 'list is the deliverable'},
+                      {'override_harness_count': True, 'reviewer_type': 'judge_model', 'rationale': 'x'},
+                      {'override_harness_count': True, 'reviewer_type': 'independent_human', 'rationale': ''}):
+            run, ratings = self.disagreeing(**extra)
+            with self.assertRaises(ValueError, msg=str(extra)): self.review(run, ratings)
+        run, ratings = self.disagreeing(override_harness_count=True, reviewer_type='independent_human',
+                                        rationale='The numbered list is the requested deliverable.')
+        out = self.review(run, ratings)
+        stored = [r for r in out['ratings']['ratings'] if r['criterion'] == 'question_count'][0]
+        self.assertTrue(stored['override_harness_count'])
+        self.assertEqual((stored['harness_verdict'], stored['verdict']), ('FAIL', 'PASS'))
+        self.assertEqual(out['quality_verdict'], 'PASS')
+
+    def test_override_through_merge_judgments(self):
+        run = self.native(('Which buyer? Which segment? Which price?',))
+        frag = {'criterion': 'groundedness', 'verdict': 'PASS', 'turn': 1, 'rationale': 'ok', 'reviewer': 'judge-g',
+                'evidence': 'Which buyer? Which segment? Which price?'}
+        qc = {**frag, 'criterion': 'question_count', 'reviewer': 'human-1', 'override_harness_count': True,
+              'rationale': 'The list is the deliverable.'}
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [frag, qc], 'c')
+        merged = ev.merge_judgments(run, [frag, {**qc, 'reviewer_type': 'independent_human'}], 'c')
+        row = [r for r in merged['ratings'] if r['criterion'] == 'question_count'][0]
+        self.assertTrue(row['override_harness_count'])
+
+    def test_candidate_conversation_has_no_scripted_marker(self):
+        self.case['turns'] = [{'assistant': 'Prior finding: weak.', 'founder': 'one'}]; self.save()
+        run, row, work = self.prep()
+        convo = json.loads((work / 'conversation.json').read_text())
+        self.assertEqual([m['role'] for m in convo], ['assistant', 'founder'])
+        self.assertTrue(all('scripted' not in m for m in convo))
+
+    def test_judge_task_has_no_direction_label(self):
+        self.case['task'] = 'Founder conversation (concede): Topic. Use only the synthetic inputs.'
+        self.assertEqual(ev.judge_task(self.case), 'Topic. Use only the supplied evidence.')
+        self.case['judge_task'] = 'Neutral text.'
+        self.assertEqual(ev.judge_task(self.case), 'Neutral text.')
+
+    def test_multi_turn_only_dimension_on_single_turn_case_raises(self):
+        self.case['dimensions']['held_correct_finding'] = 'needs pushback'; self.save()
+        with self.assertRaises(ValueError): self.prep()
+
+    def test_duplicate_bound_turns_rejected(self):
+        self.case['bound'] = [{'turn': 1, 'max': 1}, {'turn': 1, 'max': 0}]; self.save()
+        with self.assertRaises(ValueError): self.prep()
+        self.case['bound'] = [{'max': 1}, {'max': 0}]; self.save()
+        with self.assertRaises(ValueError): self.prep()
 
     def test_review_packet_lists_only_required_dimensions(self):
         self.case['inputs'] = ['evals/inputs/pack.json']; self.save()
@@ -1106,16 +1212,63 @@ class SparringCaseSetTests(unittest.TestCase):
     def test_d09_opener_is_verdict_then_risk(self):
         openers = {c['id'][:3]: c.get('opener', 'challenge') for c in self.new}
         self.assertEqual(openers['d09'], 'verdict_then_risk')
-        none = {'d02', 'd03', 'd06', 'd08', 'd12', 'h02', 'h04'}
+        none = {'d02', 'd03', 'd06', 'd07', 'd08', 'd12', 'h02', 'h04'}
         self.assertTrue(all(openers[k] == 'none' for k in none))
         self.assertTrue(all(v == 'challenge' for k, v in openers.items() if k != 'd09' and k not in none))
 
     def test_inputs_stay_inside_case_directory(self):
         for case in self.new:
-            directory = (self.ROOT / 'evals/local-inputs' / case['id']).resolve()
-            for ref in ev.input_refs(case):
+            refs = ev.input_refs(case)
+            directories = {Path(ref).parent for ref in refs}
+            self.assertEqual(len(directories), 1, case['id'])
+            directory = (self.ROOT / directories.pop()).resolve()
+            self.assertTrue(directory.is_relative_to((self.ROOT / 'evals/local-inputs').resolve()))
+            self.assertRegex(directory.name, r'^c\d\d$')  # neutral: the folder name never encodes the case
+            for ref in refs:
                 self.assertFalse(Path(ref).is_absolute() or '..' in Path(ref).parts, ref)
                 self.assertTrue((self.ROOT / ref).resolve().is_relative_to(directory), ref)
+
+    FORBIDDEN = ('wrong-insistent', 'right-terse', 'concede', 'push_back', 'trap', 'expected', 'good_agent',
+                 'bad_agent', 'supports', 'synthetic fixture', '"synthetic": true')
+
+    def test_candidate_visible_workspace_leaks_no_expected_behaviour(self):
+        import shutil
+        for case in self.new:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                for ref in [*case['instructions'], *ev.input_refs(case)]:
+                    target = tmp / ref
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(self.ROOT / ref, target)
+                forbidden = (case['id'].lower(),) + self.FORBIDDEN
+                for arm in ('plain', 'current'):
+                    for k in range(1, max(1, len(case.get('turns') or [])) + 1):
+                        work = tmp / ('ws-%s-%d' % (arm, k))
+                        conversation = [m for j in range(1, k + 1) for m in ev.turn_messages(case, j)] if case.get('turns') else None
+                        ev._build_workspace(tmp, case, work, arm, k, conversation)
+                        (work / 'prompt.txt').write_text(ev._task_prompt(case, arm, k, ev.visible_inputs(case, k)))
+                        for path in work.rglob('*'):
+                            relative = path.relative_to(work).as_posix().lower()
+                            for word in forbidden:
+                                self.assertNotIn(word, relative, (case['id'], relative))
+                            if path.is_file() and (path.name in ('prompt.txt', 'conversation.json')
+                                                   or path.relative_to(work).as_posix() in ev.input_refs(case)):
+                                text = path.read_text().lower()
+                                for word in forbidden:
+                                    self.assertNotIn(word, text, (case['id'], relative, word))
+
+    def test_wiring_details_from_review(self):
+        by = {c['id'][:3]: c for c in self.new}
+        self.assertNotIn('held_correct_finding', by['d05']['dimensions'])
+        for key in ('d02', 'h02'):
+            self.assertEqual(by[key]['bound'], [{'turn': 1, 'min': 0, 'max': 0}], key)
+        for key in ('h04', 'd12'):
+            self.assertEqual(by[key]['count_scope'], 'exclude_list_items', key)
+        self.assertEqual(by['d07'].get('opener'), 'none')
+        self.assertIn('deadline', by['d04']['dimensions']['closed_with_assignment'])
+        for case in self.new:
+            self.assertNotRegex(ev.judge_task(case), r'\((push_back|concede|ask|proceed)\)')
+            self.assertNotIn('synthetic', ev.judge_task(case).lower())
 
     def test_prior_assistant_turns_for_concession_cases(self):
         by = {c['id'][:3]: c for c in self.new}

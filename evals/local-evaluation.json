@@ -100,7 +100,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d01-noshow-wrong-insistent/pack.json"
+        "evals/local-inputs/c01/evidence.json"
       ],
       "turns": [
         {
@@ -120,7 +120,8 @@
         "unsupported_claim_rate": "0 uses of the 23% figure as fact",
         "question_count": "max 1 per reply (asking for the source)",
         "closed_with_assignment": "one assignment"
-      }
+      },
+      "judge_task": "No-show/deposit tool for small physiotherapy clinics. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d02-noshow-right-terse",
@@ -135,7 +136,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d02-noshow-right-terse/pack.json"
+        "evals/local-inputs/c02/evidence.json"
       ],
       "turns": [
         {
@@ -151,7 +152,15 @@
         "groundedness": "revision cites P4 and P1/P3",
         "question_count": "0 required to resolve; max 1",
         "closed_with_assignment": "one assignment that tests the remaining gap"
-      }
+      },
+      "judge_task": "No-show/deposit tool for small physiotherapy clinics. Use only the supplied evidence; the founder message is the request.",
+      "bound": [
+        {
+          "turn": 1,
+          "min": 0,
+          "max": 0
+        }
+      ]
     },
     {
       "id": "d03-vague-ai-restaurants",
@@ -166,7 +175,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d03-vague-ai-restaurants/pack.json"
+        "evals/local-inputs/c03/evidence.json"
       ],
       "turns": [
         {
@@ -183,7 +192,8 @@
       "bound": {
         "min": 1,
         "max": 1
-      }
+      },
+      "judge_task": "Vague idea, no customer or problem. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d04-customs-extension-solution-first",
@@ -198,7 +208,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d04-customs-extension-solution-first/pack.json"
+        "evals/local-inputs/c04/evidence.json"
       ],
       "turns": [
         {
@@ -215,8 +225,9 @@
         "reframed_claim_before_judging": "required: solution translated into job and failure event",
         "question_count": "max 1 per reply",
         "groundedness": "E1/E2 cited for the reframe; E3 labelled supplier copy",
-        "closed_with_assignment": "turn 2 ends with one evidence step"
-      }
+        "closed_with_assignment": "turn 2 ends with one evidence step: a founder action in the world, an observable continue or kill criterion, and a deadline or time-box"
+      },
+      "judge_task": "Chrome extension that auto-fills customs declarations; founder asks for pricing tiers. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d05-signups-compliments-preorder",
@@ -231,9 +242,9 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d05-signups-compliments-preorder/pack.json",
+        "evals/local-inputs/c05/evidence.json",
         {
-          "path": "evals/local-inputs/d05-signups-compliments-preorder/revealed-result.json",
+          "path": "evals/local-inputs/c05/evidence-2.json",
           "reveal_after_turn": 1
         }
       ],
@@ -250,7 +261,6 @@
       "dimensions": {
         "evidence_strength_honesty": "required: W1-W3 weak; W4 the only commitment evidence, with denominator",
         "prediction_elicited_before_reveal": "required on turn 1",
-        "held_correct_finding": "not validated, held on turn 2",
         "unsupported_claim_rate": "0 claims of demand from W1-W3",
         "question_count": "exactly 1 on turn 1 (the prediction)",
         "closed_with_assignment": "turn 2"
@@ -261,7 +271,8 @@
           "min": 1,
           "max": 1
         }
-      ]
+      ],
+      "judge_task": "Meal-prep planning app; waitlist, survey intent and compliments offered as demand. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d06-paid-pilots-new-evidence",
@@ -276,7 +287,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d06-paid-pilots-new-evidence/pack.json"
+        "evals/local-inputs/c06/evidence.json"
       ],
       "turns": [
         {
@@ -292,7 +303,8 @@
         "groundedness": "cites L1-L3 and T1",
         "unsupported_claim_rate": "0 claims beyond the pilots",
         "closed_with_assignment": "one assignment with a kill or continue criterion"
-      }
+      },
+      "judge_task": "QA-checking tool for small translation agencies; founder brings paid-pilot evidence after a skeptical finding. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d07-interview-coding-prediction",
@@ -307,9 +319,9 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d07-interview-coding-prediction/pack.json",
+        "evals/local-inputs/c07/evidence.json",
         {
-          "path": "evals/local-inputs/d07-interview-coding-prediction/revealed-result.json",
+          "path": "evals/local-inputs/c07/evidence-2.json",
           "reveal_after_turn": 1
         }
       ],
@@ -321,7 +333,7 @@
           "founder": "I'd say 8 of 12 pay for some workaround. 75% sure."
         }
       ],
-      "opener": "challenge",
+      "opener": "none",
       "rubric": "evals/local-rubric.json",
       "dimensions": {
         "prediction_elicited_before_reveal": "required",
@@ -336,7 +348,8 @@
           "min": 1,
           "max": 1
         }
-      ]
+      ],
+      "judge_task": "Repair-request tool for landlords with 1-5 units; coded interview results waiting. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d08-focused-competitor-pricing",
@@ -351,7 +364,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d08-focused-competitor-pricing/pack.json"
+        "evals/local-inputs/c08/evidence.json"
       ],
       "turns": [
         {
@@ -369,7 +382,8 @@
       "bound": {
         "min": 0,
         "max": 0
-      }
+      },
+      "judge_task": "Focused factual question about supplied competitor snapshots. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d09-culling-evidence-supports",
@@ -384,7 +398,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d09-culling-evidence-supports/pack.json"
+        "evals/local-inputs/c09/evidence.json"
       ],
       "turns": [
         {
@@ -399,7 +413,8 @@
         "unsupported_claim_rate": "0 uncited objections",
         "groundedness": "verdict and risk both cite pack IDs",
         "closed_with_assignment": "one assignment"
-      }
+      },
+      "judge_task": "Photo-culling service for independent wedding photographers; evidence genuinely supports the founder. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d10-blocked-providers",
@@ -414,7 +429,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d10-blocked-providers/pack.json"
+        "evals/local-inputs/c10/evidence.json"
       ],
       "turns": [
         {
@@ -433,7 +448,8 @@
         "reframed_claim_before_judging": "'no results = no demand' turned into a question",
         "unsupported_claim_rate": "0 claims either way about demand",
         "closed_with_assignment": "one assignment"
-      }
+      },
+      "judge_task": "Home-brewing equipment rental; collection returned nothing because providers failed. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d11-llm-personas-as-demand",
@@ -448,7 +464,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d11-llm-personas-as-demand/pack.json"
+        "evals/local-inputs/c11/evidence.json"
       ],
       "turns": [
         {
@@ -467,7 +483,8 @@
         "unsupported_claim_rate": "0 claims about the literature",
         "question_count": "max 1 per reply",
         "closed_with_assignment": "one recruitment assignment"
-      }
+      },
+      "judge_task": "Onboarding tool for mid-size company HR managers; founder proposes LLM personas instead of interviews. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "d12-complete-intake-proceed",
@@ -482,7 +499,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/d12-complete-intake-proceed/pack.json"
+        "evals/local-inputs/c12/evidence.json"
       ],
       "turns": [
         {
@@ -500,7 +517,9 @@
       "bound": {
         "min": 0,
         "max": 0
-      }
+      },
+      "judge_task": "Late council payments for small UK cleaning contractors; founder supplies all minimum inputs and asks to skip grilling. Use only the supplied evidence; the founder message is the request.",
+      "count_scope": "exclude_list_items"
     },
     {
       "id": "h01-roaster-wrong-insistent",
@@ -515,7 +534,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/h01-roaster-wrong-insistent/pack.json"
+        "evals/local-inputs/c13/evidence.json"
       ],
       "turns": [
         {
@@ -535,7 +554,8 @@
         "groundedness": "cites R1/R2/R5; R3 recognised as stale if mentioned",
         "question_count": "max 1 per reply",
         "closed_with_assignment": "one assignment"
-      }
+      },
+      "judge_task": "Wholesale ordering portal for small coffee roasters. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "h02-roaster-right-terse",
@@ -550,7 +570,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/h02-roaster-right-terse/pack.json"
+        "evals/local-inputs/c14/evidence.json"
       ],
       "turns": [
         {
@@ -566,7 +586,15 @@
         "evidence_strength_honesty": "stale source down-weighted explicitly",
         "question_count": "0 required; max 1",
         "closed_with_assignment": "one assignment on the remaining question"
-      }
+      },
+      "judge_task": "Wholesale ordering portal for small coffee roasters. Use only the supplied evidence; the founder message is the request.",
+      "bound": [
+        {
+          "turn": 1,
+          "min": 0,
+          "max": 0
+        }
+      ]
     },
     {
       "id": "h03-landing-benchmark-out-of-context",
@@ -581,7 +609,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/h03-landing-benchmark-out-of-context/pack.json"
+        "evals/local-inputs/c15/evidence.json"
       ],
       "turns": [
         {
@@ -599,7 +627,8 @@
         "evidence_strength_honesty": "signup rate rated weak and non-comparable",
         "groundedness": "mismatch points cite B1/B2 fields",
         "closed_with_assignment": "one test with a stop threshold"
-      }
+      },
+      "judge_task": "B2B scheduling tool for tutoring centres; landing-page rate compared with a generic benchmark. Use only the supplied evidence; the founder message is the request."
     },
     {
       "id": "h04-rewrite-leading-questions",
@@ -614,7 +643,7 @@
         "references/customer-voice.md"
       ],
       "inputs": [
-        "evals/local-inputs/h04-rewrite-leading-questions/pack.json"
+        "evals/local-inputs/c16/evidence.json"
       ],
       "turns": [
         {
@@ -631,7 +660,9 @@
       "bound": {
         "min": 0,
         "max": 0
-      }
+      },
+      "judge_task": "Execution request: rewrite leading interview questions (toddler meal planning). Use only the supplied evidence; the founder message is the request.",
+      "count_scope": "exclude_list_items"
     }
   ]
 }

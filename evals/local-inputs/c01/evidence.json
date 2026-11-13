@@ -1,0 +1,36 @@
+{
+  "sources": [
+    {
+      "id": "P1",
+      "frame": "customer interview",
+      "segment": "physio clinic, 2 practitioners",
+      "captured": "2026-10-02",
+      "excerpt": "Our booking system already sends reminders. Maybe one no-show a week. I don't take deposits; patients hate them."
+    },
+    {
+      "id": "P2",
+      "frame": "competitor review",
+      "segment": "veterinary practice",
+      "captured": "2026-10-03",
+      "excerpt": "No-shows were killing us until we started taking deposits."
+    },
+    {
+      "id": "P3",
+      "frame": "customer interview",
+      "segment": "physio clinic, 3 practitioners",
+      "captured": "2026-10-05",
+      "excerpt": "Built-in reminders cut no-shows. The ones left are regulars I'm not going to charge."
+    },
+    {
+      "id": "P4",
+      "frame": "forum post",
+      "segment": "physio clinic, solo",
+      "captured": "2026-10-06",
+      "excerpt": "No-shows cost me around 300 a month, but a deposit tool annoyed my older patients so I turned it off."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 2,
+    "pricing_test": "not performed"
+  }
+}

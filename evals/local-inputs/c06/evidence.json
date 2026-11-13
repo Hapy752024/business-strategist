@@ -1,0 +1,36 @@
+{
+  "sources": [
+    {
+      "id": "T1",
+      "frame": "customer interview",
+      "segment": "translation agency, 6 staff",
+      "captured": "2026-09-30",
+      "excerpt": "QA misses cost us a client last spring; we now pay a freelancer to double-check."
+    },
+    {
+      "id": "L1",
+      "frame": "signed pilot agreement + paid invoice",
+      "segment": "translation agency, 8 staff",
+      "captured": "2026-11-07",
+      "excerpt": "3-month pilot at 400/month; first month paid."
+    },
+    {
+      "id": "L2",
+      "frame": "signed pilot agreement + paid invoice",
+      "segment": "translation agency, 5 staff",
+      "captured": "2026-11-08",
+      "excerpt": "3-month pilot at 400/month; first month paid."
+    },
+    {
+      "id": "L3",
+      "frame": "signed pilot agreement + paid invoice",
+      "segment": "translation agency, 11 staff",
+      "captured": "2026-11-09",
+      "excerpt": "3-month pilot at 400/month; first month paid."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 1,
+    "renewal_data": "none"
+  }
+}
