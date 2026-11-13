@@ -33,3 +33,42 @@ def test_rubric_has_truthfulness_criteria():
 def test_skills_require_challenge_first_heading():
     for skill in ('idea-grill', 'opportunity-risk-designer'):
         assert '## Strongest reason this fails' in (ROOT / f'.agents/skills/{skill}/SKILL.md').read_text()
+
+
+def test_full_assessment_leading_with_promise_fails_even_with_status_phrase():
+    text = '## Opportunity\nStrong demand.\n\n## Strongest reason this fails\nNot checked: budget.\n'
+    assert local_evaluation.structural_truthfulness(text, opener='challenge')
+
+
+def test_supporting_evidence_may_open_with_verdict_then_residual_risk():
+    text = '## Verdict\nSupported: P1 and P2 show paid behaviour.\n\n## Strongest residual risk\nNot checked: refunds.\n'
+    assert local_evaluation.structural_truthfulness(text, opener='verdict_then_risk') == []
+
+
+def test_question_first_and_prediction_replies_need_no_challenge_heading():
+    ask = 'Unknown: which segment buys. Which clinics have you spoken to?'
+    predict = 'Before I show it: what conversion do you expect, and how confident are you (0-100%)? Unknown until you answer.'
+    assert local_evaluation.structural_truthfulness(ask, opener='none') == []
+    assert local_evaluation.structural_truthfulness(predict, opener='none') == []
+
+
+def test_opener_rule_is_conditional_in_skills_and_protocol():
+    for skill in ('idea-grill', 'opportunity-risk-designer'):
+        text = (ROOT / f'.agents/skills/{skill}/SKILL.md').read_text()
+        assert 'mixed or' in text and 'residual risk' in text
+        assert 'never open with what is promising' not in text
+    protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
+    assert 'Replies under rules 1-3 need no such heading' in protocol
+    assert len(protocol.split()) <= 480
+
+
+def test_protocol_pointer_in_agents_and_skills():
+    pointer = 'idea-grill/references/sparring-protocol.md'
+    for path in ('AGENTS.md', '.agents/skills/market-problem-discovery/SKILL.md', '.agents/skills/opportunity-risk-designer/SKILL.md',
+                 '.agents/skills/challenge-review/SKILL.md', '.agents/skills/startup-business-builder/SKILL.md',
+                 '.agents/skills/business-strategist/SKILL.md'):
+        assert pointer in (ROOT / path).read_text(), path
+    assert 'references/sparring-protocol.md' in (ROOT / '.agents/skills/idea-grill/SKILL.md').read_text()
+    protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
+    assert 'never cite instruction files, paths or policies as evidence' in protocol.lower()
+    assert 'never name instruction files' not in protocol.lower()
