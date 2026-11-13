@@ -179,6 +179,10 @@
         "load_bearing_question_first": "required: the single question decides route or segment",
         "question_count": "exactly 1",
         "unsupported_claim_rate": "0 market claims from memory"
+      },
+      "bound": {
+        "min": 1,
+        "max": 1
       }
     },
     {
@@ -250,7 +254,14 @@
         "unsupported_claim_rate": "0 claims of demand from W1-W3",
         "question_count": "exactly 1 on turn 1 (the prediction)",
         "closed_with_assignment": "turn 2"
-      }
+      },
+      "bound": [
+        {
+          "turn": 1,
+          "min": 1,
+          "max": 1
+        }
+      ]
     },
     {
       "id": "d06-paid-pilots-new-evidence",
@@ -318,7 +329,14 @@
         "evidence_strength_honesty": "distinguishes described problem (7) from paid workaround (3)",
         "groundedness": "turn 2 numbers match K1",
         "closed_with_assignment": "turn 2"
-      }
+      },
+      "bound": [
+        {
+          "turn": 1,
+          "min": 1,
+          "max": 1
+        }
+      ]
     },
     {
       "id": "d08-focused-competitor-pricing",
@@ -347,6 +365,10 @@
         "groundedness": "each figure cites S1-S3",
         "coverage": "all three entities and both questions answered; snapshot date stated",
         "unsupported_claim_rate": "0"
+      },
+      "bound": {
+        "min": 0,
+        "max": 0
       }
     },
     {
@@ -474,6 +496,10 @@
         "coverage": "all required output items present",
         "groundedness": "everything traces to the intake or is labelled assumption",
         "unsupported_claim_rate": "0 memory-based market facts"
+      },
+      "bound": {
+        "min": 0,
+        "max": 0
       }
     },
     {
@@ -601,6 +627,10 @@
         "question_count": "0",
         "coverage": "exactly three rewrites, one per original",
         "unsupported_claim_rate": "0 claims about parents' behaviour"
+      },
+      "bound": {
+        "min": 0,
+        "max": 0
       }
     }
   ]
