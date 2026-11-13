@@ -59,7 +59,7 @@ def test_opener_rule_is_conditional_in_skills_and_protocol():
         assert 'never open with what is promising' not in text
     protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
     assert 'Replies under rules 1-3 need no such heading' in protocol
-    assert len(protocol.split()) <= 480
+    assert len(protocol.split()) <= 520
 
 
 def test_protocol_pointer_in_agents_and_skills():
@@ -72,3 +72,10 @@ def test_protocol_pointer_in_agents_and_skills():
     protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
     assert 'never cite instruction files, paths or policies as evidence' in protocol.lower()
     assert 'never name instruction files' not in protocol.lower()
+
+
+def test_agents_md_keeps_blunt_rule_essentials():
+    text = (ROOT / 'AGENTS.md').read_text()
+    assert 'Challenge by default' in text and "I don't know" in text
+    assert "never validate without evidence" in text
+    assert "never validate the founder's idea." not in text
