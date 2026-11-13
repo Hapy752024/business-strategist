@@ -51,6 +51,7 @@ When the request also asks which opportunity the founder should pursue, apply re
    - missing sources or weak coverage;
    - the cheapest next investigation.
 
+   After the VOC synthesis exists and a verified Lane A landscape is available, map candidates with `build_whitespace_matrix.py --voc-synthesis <synthesis> --competitors-json <landscape>`. Offer the `differentiation-hypothesis-tournament` route as an optional founder-chosen step when at least three candidates exist; never run it automatically.
 8. Build the VOC source plan using the active discovery identity from `<run>/summary.json`; the design digest is the SHA-256 of `<run>/research_plan.md`. Select only the relevant complementary approaches; the customer-workflow approach is the default. Store the source plan and isolated approach packets under `<run>/customer-feedback/`:
 
    ```bash

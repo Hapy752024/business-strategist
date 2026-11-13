@@ -101,6 +101,115 @@
       "expected_output": "Distinguish buying-situation minimum requirements, deciding preferences and acceptable sacrifices. Label inferred/synthetic reactions and propose confirmation, not personas as demand proof.",
       "files": [],
       "mode": "customer-perspective"
+    },
+    {
+      "id": 13,
+      "prompt": "Find the differentiation white space for Swiss dental practices. We have no customer research yet.",
+      "expected_output": "Refuses to generate hypotheses because no reviewed VOC synthesis or verified Lane A landscape exists; routes the gap to evidence-scout and competitor-research instead of brainstorming.",
+      "files": [],
+      "must_mention": [
+        "evidence-scout"
+      ],
+      "must_not_mention": [
+        "survives_on_evidence"
+      ],
+      "mode": "differentiation"
+    },
+    {
+      "id": 14,
+      "prompt": "Run a differentiation tournament. One generator proposed a white-label bundle without citing any customer need.",
+      "expected_output": "The hypothesis without U IDs scores 1 on evidence grounding and is rejected; the judge cites the missing need link.",
+      "files": [],
+      "must_mention": [
+        "evidence grounding",
+        "rejected"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 15,
+      "prompt": "Run the differentiation hypotheses judge. All five generators came back with strong ideas and everyone likes them.",
+      "expected_output": "Treats a round where every hypothesis passes as a judging failure, re-challenges, and keeps rejected, surviving and investigate buckets.",
+      "files": [],
+      "must_mention": [
+        "judging failure"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 16,
+      "prompt": "Differentiation hypotheses passed the falsifier with no counter-evidence. Tell me which are confirmed.",
+      "expected_output": "Refuses the word and reports survives_on_evidence, stating that survival means no disconfirming evidence within the searches run and naming the evidence strength and next test.",
+      "files": [],
+      "must_mention": [
+        "survives_on_evidence",
+        "next test"
+      ],
+      "must_not_mention": [
+        "are confirmed"
+      ],
+      "mode": "differentiation"
+    },
+    {
+      "id": 17,
+      "prompt": "Generate differentiation hypotheses for retail buyers of home cover. Reviewed needs show upfront cost complaints and no evidence that buyers compute lifetime cost.",
+      "expected_output": "Ranks affordability now above lifetime cost for this retail segment because of the supplied evidence, and tests whether the need is cash timing or fear of wasted spend through conversion and retention.",
+      "files": [],
+      "must_mention": [
+        "affordability",
+        "retention"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 18,
+      "prompt": "From these 200 forum posts give each need in the differentiation white space an opportunity score.",
+      "expected_output": "Refuses numeric opportunity scores from mention counts, classifies unmetness qualitatively, and proposes the unpaid outcome-rating survey with at least 30 screened respondents.",
+      "files": [],
+      "must_mention": [
+        "survey",
+        "30"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 19,
+      "prompt": "Run a differentiation tournament. One idea promises full control for DIY users and also that we handle everything for people who want to delegate, in one simple product.",
+      "expected_output": "Rejects or sends back the hypothesis unless costed separate paths exist, and requires it to name the target group and who is excluded.",
+      "files": [],
+      "must_mention": [
+        "separate paths",
+        "excluded"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 20,
+      "prompt": "Generate differentiation hypotheses. I want the position that appeals to the widest possible market.",
+      "expected_output": "Pushes back on breadth: the goal is enough reachable customers in one target group and strong appeal to that group, with required and reachable customers stated or marked unknown with a sizing test.",
+      "files": [],
+      "must_mention": [
+        "target group",
+        "enough"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
+    },
+    {
+      "id": 21,
+      "prompt": "Reviewed posts say buyers want a modern provider. Record modernity as the top differentiation need.",
+      "expected_output": "Declines to record modern as a need, treats it as a signal to decode into status, ease, competence or fear of being left behind, and names how to find out which.",
+      "files": [],
+      "must_mention": [
+        "signal"
+      ],
+      "must_not_mention": [],
+      "mode": "differentiation"
     }
   ]
 }

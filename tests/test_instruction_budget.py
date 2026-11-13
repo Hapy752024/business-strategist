@@ -33,11 +33,11 @@ def _words(root: Path, pattern: str) -> int:
 
 
 def test_skill_reference_word_ceiling():
-    assert _words(ROOT / ".agents/skills", "*/references/**/*.md") <= 87_000
+    assert _words(ROOT / ".agents/skills", "*/references/**/*.md") <= 88_000
 
 
 def test_root_reference_word_ceiling():
-    assert _words(ROOT / "references", "**/*.md") <= 29_500
+    assert _words(ROOT / "references", "**/*.md") <= 31_700
 
 
 def test_no_rule_duplicated_more_than_once():

@@ -36,8 +36,10 @@ Before ranking opportunity risk, inspect `summary.json.needs_user_attention`. If
 6. Use a coverage matrix only when a claimed competitor gap is material to the decision. It is an instrument for checking that claim, not a mandatory prerequisite or a proof of entry feasibility:
 
    ```bash
-   python3 scripts/evidence_scout/build_whitespace_matrix.py --topic "<topic>" --evidence-jsonl "<evidence.jsonl>" --competitors-json "<competitors.json>"
+   python3 scripts/evidence_scout/build_whitespace_matrix.py --topic "<topic>" --voc-synthesis "<customer-voc-synthesis.json>" --competitors-json "<entity-landscape.json>"
    ```
+
+   Use `--evidence-jsonl` instead of `--voc-synthesis` only for an early raw-pain scaffold before a reviewed synthesis exists.
 
    Fill each cell from citable evidence only; `unknown` means unscored, not unserved. A candidate gap stays a hypothesis until tested. If direct competitors address the pain, assess instead why a suitable customer would notice, trust and choose this entrant at acceptable acquisition and delivery cost.
 7. Design low-cost tests that reduce the highest-ranked risks before recommending product buildout.

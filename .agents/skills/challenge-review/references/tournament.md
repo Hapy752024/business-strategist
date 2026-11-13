@@ -14,6 +14,7 @@ Generate-and-judge protocol for consequential, under-determined deliverables: se
 Do NOT use when:
 
 - A plan already exists and needs challenge → panel mode (route `startup-challenge-panel`).
+- The question is where a new entrant could differentiate → differentiation mode (route `differentiation-hypothesis-tournament`).
 - The deliverable is well-scoped and one draft with a quality checklist suffices → `marketing` (strategy or social mode), `positioning-gtm`.
 - Evidence about the customer/problem is still missing → run `evidence-scout` (incl. interview-kit mode) first; a tournament over ungrounded drafts produces polished guesses.
 

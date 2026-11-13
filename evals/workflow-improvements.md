@@ -16,6 +16,33 @@ Single shared record for failures, problems and improvement candidates across th
 
 ## Review queue
 
+### WF-048 — Live Surelius run exposed silent coverage loss in collection and landscape tools
+
+- Priority/status: P2/open, one part resolved. First/last observed: 2026-11-08. Owner: Evidence scout and competitor research scripts.
+- Observed on `projects/german-insurance-opportunity` case `surelius`: (1) the default `--query-limit` of 12 left 8 of 28 planned Reddit queries unrun while `validate_research_completion.py --check collection` reported complete; (2) a keyword relevance rule moved usable first-person broker and digital-insurance comments to `irrelevant.jsonl`; (3) `build_entity_landscape.py` classified none of 21 candidates as direct, including Clark, MLP and DVAG, so analyst review was needed; (4) comments captured with `--reddit-hydrate-from` have no query binding, so the research completion check cannot reconcile them.
+- Expected behavior and impact: unrun planned queries should block or warn at the collection check, and thread-captured evidence should reconcile, otherwise coverage looks complete when it is not.
+- Resolution/history: `providers_requested` now includes the hydrate provider, with a regression in `tests/evidence_scout/test_reddit_hydrate.py`. Items 1 to 4 remain open.
+
+### WF-047 — Deep competitor analysis loses all progress if interrupted
+
+- Priority/status: P2/open. First/last observed: 2026-11-08. Owner: Competitor research scripts.
+- Observed: on the Surelius case, `scripts/evidence_scout/analyze_competitor_marketing.py --deep --limit 21` ran for more than 23 minutes with no per-competitor output or saved partial result. Output files appear only at the end, and low CPU with no new files looked like a stall when the process was working normally.
+- Expected behavior and impact: progress should be recorded competitor by competitor, so an interruption does not force the whole analysis to be repeated and paid for again.
+- Cause: confirmed for the observed run that no partial output was written. The script processes competitors one at a time.
+- Next action: after each competitor, write its result and a status line (done, failed or skipped, with timestamp) to a per-competitor file or checkpoint in the run folder; add a resume option that skips completed competitors when the input list is unchanged; report "n of N" progress; and add tests for interruption and resume.
+- Resolution/history: open. The fix does not apply to the run already in progress.
+
+### WF-046 — White-space work had no customer-need layer or hypothesis contract
+
+- Priority/status: P2/resolved for structural implementation; live quality unverified. First/last observed: 2026-11-08. Owner: Business research skills.
+- Observed: the whitespace matrix used raw pain records, U needs had no family, felt form or unmetness class, and no contract stopped a brainstorm from presenting surviving ideas as confirmed. Reproduction: repository review of `scripts/evidence_scout/build_whitespace_matrix.py`, `schemas/customer-voc-synthesis.schema.json` and `.agents/skills/challenge-review/references/judge-lenses.md`.
+- Expected behavior and impact: differentiation candidates should start from reviewed unmet needs, separate consistency judging from adversarial retrieval, and report rejected, surviving and investigate outcomes.
+- Cause: confirmed design gap; levers described supplier moves and no owner linked needs to mechanisms.
+- Resolution: added `references/differentiation-needs.md` and `references/differentiation-lookup.md`, need classification, decision modes, per-group rated-sample fields, a target-group and sufficiency contract, a needs matrix, an outcome rating survey, route `differentiation-hypothesis-tournament` and `scripts/evidence_scout/validate_differentiation_hypotheses.py`. Tests: `tests/evidence_scout/test_need_ratings.py`, `tests/evidence_scout/test_differentiation_hypotheses.py`, `tests/test_differentiation_route.py`.
+- Instruction budget 2026-11-08: the owner approved raising the root reference ceiling to 31,700 words and the skill reference ceiling to 88,000 after the method was split into a short core and per-role lookup sections and indirect links were removed. Relates to WF-043, since longer references raise the risk of skipped rules; the hard rules are enforced by validators.
+- Falsifier hardening 2026-11-08: a real run on `credit-cards-enhanced-payments` reused three searches across three claims and opened few sources, yet every verdict was accepted. `scripts/evidence_scout/apply_falsification.py` now rejects a survived verdict with shared or repeated searches or no `pages_opened`. Three real runs on the same claims gave different verdicts for C2 and C3, and one search per claim still passes. `pages_opened` is self-reported.
+- Remaining limits: deterministic checks only. Nine behavioural cases were added to `.agents/skills/challenge-review/evals/evals.json` and have not run against a live model. No matched native trial or improved model quality is claimed.
+
 ### WF-045 — Plugin trigger suite misses its own gate for two routes
 
 - Priority/status: P3/open. Area: skill descriptions / `evals/plugin-triggers/`.
@@ -285,6 +312,9 @@ Single shared record for failures, problems and improvement candidates across th
 
 | ID | Priority | Status | Area | Issue |
 | --- | --- | --- | --- | --- |
+| WF-048 | P2 | open | Research collection | Live Surelius run exposed silent coverage loss in collection and landscape tools |
+| WF-047 | P2 | open | Competitor analysis | Deep competitor analysis loses all progress if interrupted |
+| WF-046 | P2 | resolved | Differentiation research | White-space work had no customer-need layer or hypothesis contract |
 | WF-045 | P3 | open | Plugin triggers | Plugin trigger suite misses its own gate for two routes |
 | WF-044 | P3 | open | Run cost | Background-subagent re-wake roughly doubled model cost |
 | WF-043 | P2 | open | Route packets | Required references in route packets are mostly not read |

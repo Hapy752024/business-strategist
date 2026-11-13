@@ -31,7 +31,41 @@
           "perspectives": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["customer", "former_customer", "prospective_user", "nonadopter"]}},
           "attribution": {"enum": ["customer_stated", "analyst_inferred", "unknown"]},
           "counter_evidence_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "description": "Evidence ids that contradict this item; each counter source lowers VOC-table confidence until resolved."},
-          "counter_evidence_resolution": {"type": "string", "minLength": 1, "description": "Why the counter evidence does not overturn this item (for example, the author is outside the segment); required for high confidence when counter evidence exists."}
+          "counter_evidence_resolution": {"type": "string", "minLength": 1, "description": "Why the counter evidence does not overturn this item (for example, the author is outside the segment); required for high confidence when counter evidence exists."},
+          "need_family": {"enum": ["economic", "risk_and_anxiety", "time_and_effort", "capability_and_access", "personal_and_social"], "description": "Catalogue family from references/differentiation-lookup.md."},
+          "felt_form": {"type": "string", "minLength": 1, "description": "How the need is experienced at decision time. Analyst interpretation unless attribution says customer_stated."},
+          "unmetness_class": {"enum": ["dissatisfied", "nonconsumer_blocked", "overserved", "adequately_served", "insufficient_evidence"], "description": "Qualitative class from reviewed evidence. Never derived from mention counts."},
+          "importance_satisfaction": {
+            "type": "object",
+            "required": ["source", "n", "importance", "satisfaction", "sample_ref"],
+            "description": "Rated sample for this outcome. Top-two-box share multiplied by 10. opportunity needs n of at least 30 and is rechecked by validate_need_ratings.",
+            "properties": {
+              "source": {"enum": ["survey", "interview"]},
+              "n": {"type": "integer", "minimum": 1},
+              "importance": {"type": "number", "minimum": 0, "maximum": 10},
+              "satisfaction": {"type": "number", "minimum": 0, "maximum": 10},
+              "opportunity": {"type": "number", "minimum": 0, "maximum": 20},
+              "sample_ref": {"type": "string", "minLength": 1, "description": "Path or locator of the rated responses."}
+            }
+          },
+          "decision_modes": {"type": "array", "uniqueItems": true, "items": {"enum": ["self_directed", "validator", "delegator", "disengaged"]}, "description": "How people in this situation want to decide. Not a personality type."},
+          "importance_satisfaction_by_group": {
+            "type": "array",
+            "description": "Separate rated sample per need-based group. Whole-sample scores can hide opposing groups.",
+            "items": {
+              "type": "object",
+              "required": ["group", "source", "n", "importance", "satisfaction", "sample_ref"],
+              "properties": {
+                "group": {"type": "string", "minLength": 1},
+                "source": {"enum": ["survey", "interview"]},
+                "n": {"type": "integer", "minimum": 1},
+                "importance": {"type": "number", "minimum": 0, "maximum": 10},
+                "satisfaction": {"type": "number", "minimum": 0, "maximum": 10},
+                "opportunity": {"type": "number", "minimum": 0, "maximum": 20},
+                "sample_ref": {"type": "string", "minLength": 1}
+              }
+            }
+          }
         }
       }
     },

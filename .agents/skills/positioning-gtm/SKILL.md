@@ -12,7 +12,7 @@ The route ID picks the mode; read only that mode's reference.
 
 | Route ID | Mode | Use when | Read |
 |---|---|---|---|
-| `business-positioning` | positioning | select or revise the business position and trade-offs | [positioning](references/positioning.md) |
+| `business-positioning` | positioning | select or revise the business position and trade-offs | [positioning](references/positioning.md), repo-root `references/differentiation-needs.md` and repo-root `references/differentiation-lookup.md` |
 | `gtm-strategy` | gtm | stage-gated GTM: first customers, launch, channels, partnerships, regions | [GTM](references/gtm.md), [evidence base](references/evidence-base.md), applicable sections of [archetypes](references/archetypes.md) and [regions](references/regions.md), [experiments](references/experiments.md) for gates |
 | `company-operations` | operations | delivery model from the selected position, or goals, metrics, routines, cash and hiring | [operations](references/operations.md) |
 

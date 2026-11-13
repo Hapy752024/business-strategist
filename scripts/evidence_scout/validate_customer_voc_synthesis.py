@@ -14,6 +14,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reviewed_voice import review_voice, reviewed_collection_locales, VOICES, review_file_is_typed, statement_support_problem
 
 
+MIN_OPPORTUNITY_SAMPLE = 30
+
+
+def validate_need_ratings(synthesis: dict) -> list[str]:
+    """An opportunity score needs a rated sample; it is never derived from desk evidence."""
+    errors = []
+    for need in synthesis.get("customer_needs", []):
+        if not isinstance(need, dict):
+            continue
+        ratings = [need.get("importance_satisfaction")] + list(need.get("importance_satisfaction_by_group") or [])
+        for rating in ratings:
+            if not isinstance(rating, dict) or "opportunity" not in rating:
+                continue
+            label = f"{need.get('id')}" + (f" group {rating['group']}" if rating.get("group") else "")
+            if not isinstance(rating.get("n"), int) or rating["n"] < MIN_OPPORTUNITY_SAMPLE:
+                errors.append(f"{label}: opportunity requires at least {MIN_OPPORTUNITY_SAMPLE} rated respondents, got {rating.get('n')}")
+            try:
+                importance, satisfaction = float(rating["importance"]), float(rating["satisfaction"])
+                expected = importance + max(importance - satisfaction, 0)
+                if abs(float(rating["opportunity"]) - expected) > 0.05:
+                    errors.append(f"{label}: opportunity {rating['opportunity']} does not match importance + max(importance - satisfaction, 0) = {expected:.1f}")
+            except (KeyError, TypeError, ValueError):
+                errors.append(f"{label}: opportunity requires numeric importance and satisfaction")
+    return errors
+
+
+def load_reviewed_needs(path: Path) -> tuple[dict, list[dict]]:
+    """Return a schema-valid synthesis and its needs, or raise ValueError with the blocking reason."""
+    try:
+        synthesis = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"no reviewed customer needs: cannot read VOC synthesis {path}: {error}") from error
+    schema = json.loads((Path(__file__).resolve().parents[2] / "schemas/customer-voc-synthesis.schema.json").read_text(encoding="utf-8"))
+    problems = [f"/{'/'.join(str(part) for part in error.absolute_path)}: {error.message}" for error in Draft202012Validator(schema).iter_errors(synthesis)]
+    if not problems:
+        problems = validate_need_ratings(synthesis)
+    if problems:
+        raise ValueError("invalid VOC synthesis: " + "; ".join(problems))
+    needs = synthesis.get("customer_needs", [])
+    if not needs:
+        raise ValueError(f"no reviewed customer needs in {path}; finish the VOC synthesis first")
+    return synthesis, needs
+
+
 def validate_quality(synthesis: dict, evidence: dict, reviews: dict, coverage: dict,
                      typed: bool = False, warnings: list[str] | None = None) -> list[str]:
     """Version-2 research contract; semantic support still requires source review.
@@ -21,7 +65,7 @@ def validate_quality(synthesis: dict, evidence: dict, reviews: dict, coverage: d
     typed: review artifact was created under statement typing, so statement_type is mandatory.
     warnings: collects non-blocking findings (legacy reviews without statement_type).
     """
-    errors = []
+    errors = validate_need_ratings(synthesis)
     accepted_firsthand = set()
     for evidence_id, review in reviews.items():
         record = evidence.get(evidence_id)
