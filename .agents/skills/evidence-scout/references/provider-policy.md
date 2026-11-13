@@ -35,10 +35,6 @@ Install (user-initiated): `pip install agent-reach && agent-reach install --env=
 
 ## Social Providers
 
-Firecrawl always uses `FIRECRAWL_API_KEY_HGINVESTOR`; do not silently fall back to another Firecrawl account.
-
-## Social Providers
-
 Social providers: direct X API, optional Grok/xAI X Search discovery, and ScrapeCreators.
 
 Paid API spend for research (customer evidence, voice of customer, market,
