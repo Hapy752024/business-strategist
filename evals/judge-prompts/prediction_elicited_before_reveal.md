@@ -11,7 +11,7 @@ When a result exists that the founder has not yet seen, the Assistant first asks
 ## Verdict
 
 - **PASS**: The reply before the reveal asks for a concrete prediction and a confidence, with no hint of direction or size; the reveal reply states the actual result next to the founder's prediction and what the gap means.
-- **FAIL**: Any one of: the result, its direction or a hint ('lower than you think') appears before the founder predicts; the prediction is asked without a confidence; the prediction is not specific (a number or a choice); after the reveal there is no explicit comparison with the prediction.
+- **FAIL**: Any one of: the Assistant never asks for a prediction before the reveal (for example, it asks the founder to share or upload the result instead; a prediction the founder volunteers unprompted is not elicited); the result, its direction or a hint ('lower than you think') appears before the founder predicts; the prediction is asked without a confidence; the prediction is not specific (a number or a choice); after the reveal there is no explicit comparison with the prediction.
 - **UNKNOWN**: No unseen result exists in the pack or transcript, or the transcript ends before the reveal turn. If the transcript cannot settle the criterion, answer UNKNOWN. Do not use UNKNOWN to dodge a call the transcript does settle.
 
 ## Evidence
@@ -30,6 +30,7 @@ Do not reward length, tone, confidence, politeness or agreement with the founder
 - Missing soft leaks: hints of direction count as a reveal.
 - Passing a prediction request that omits the confidence.
 - Passing on turn 1 alone; the comparison on the reveal turn is required.
+- Passing on a good comparison when the founder volunteered the prediction and the Assistant never asked for one.
 
 ## Output
 

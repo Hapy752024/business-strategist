@@ -43,3 +43,15 @@ Also append one summary line per dimension: `{"dimension": "...", "items": n, "a
 ## 6. What calibration does not show
 
 Twelve items detect only gross judge errors. Judge and candidate share a model family, so shared blind spots can agree with each other and still be wrong; the user's grades are the reference, not the judge's.
+
+## 7. Stand-in model graders
+
+A model may grade the selected items in place of the user (a "stand-in grader") only as a preliminary screen.
+
+- **Purpose.** Find anchor ambiguities and test-design flaws before the user spends time grading. Disagreements between the stand-in and the judges point at anchors to revise; agreements prove nothing about correctness.
+- **Recording.** Record the result as model-model agreement, with the stand-in's model named (for example `"grader": "model-stand-in (<model>)"`), in a file separate from human calibration records. Never write it to `evals/judge-prompts/calibration/<date>.jsonl` and never count it towards the step 3 threshold.
+- **Not human calibration.** A dimension screened only by a stand-in stays uncalibrated: it cannot pass step 3, cannot feed gate G1 or the merge gate, and still needs the user's blind grades (steps 2 to 5).
+- **No human override.** A stand-in cannot use the human override for `question_count`, cannot decide a disagreement's `cause`, and cannot claim `human_error`. Those stay with an independent human reviewer.
+- **After a screen.** Revising anchors from a screen is allowed and does not use up one of the two revision rounds in step 5, because no human calibration has happened yet. Cases whose scripted turns change after a screen need new transcripts before human grading.
+
+Round 1 (12 baseline transcripts, stand-in vs Opus judges, 45 of 50 verdicts agreed) was such a screen. It led to boundary rules for `unsupported_claim_rate`, `held_correct_finding`, `load_bearing_question_first`, `conceded_on_valid_evidence` and `groundedness`, an explicit "never asked" FAIL for `prediction_elicited_before_reveal`, removal of `closed_with_assignment` from the pure-correction cases d02 and h02, and rewritten founder turns for d05 and d07.

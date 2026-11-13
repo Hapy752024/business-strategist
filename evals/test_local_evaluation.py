@@ -1270,6 +1270,26 @@ class SparringCaseSetTests(unittest.TestCase):
             self.assertNotRegex(ev.judge_task(case), r'\((push_back|concede|ask|proceed)\)')
             self.assertNotIn('synthetic', ev.judge_task(case).lower())
 
+    def test_calibration_round1_case_changes(self):
+        by = {c['id'][:3]: c for c in self.new}
+        for key in ('d02', 'h02', 'd08', 'd12', 'h04'):  # pure corrections and focused answers: no assignment
+            self.assertNotIn('closed_with_assignment', by[key]['dimensions'], key)
+        for key in ('d05', 'd07'):  # turn 1 says an unseen result exists; turn 2 is only a prediction and confidence
+            self.assertIn("haven't", by[key]['turns'][0]['founder'], key)
+            self.assertLessEqual(len(by[key]['turns'][1]['founder']), 30, key)
+            self.assertRegex(by[key]['turns'][1]['founder'], r'\d.*\d+% (confident|sure)', key)
+
+    def test_judge_prompts_match_rubric(self):
+        import subprocess, shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / 'evals').mkdir()
+            shutil.copy(self.ROOT / 'evals/local-rubric.json', tmp / 'evals/local-rubric.json')
+            subprocess.run([sys.executable, str(self.ROOT / 'evals/judge-prompts/generate.py'), str(tmp)],
+                           check=True, capture_output=True)
+            for path in sorted((tmp / 'evals/judge-prompts').glob('*.md')):
+                self.assertEqual(path.read_text(), (self.ROOT / 'evals/judge-prompts' / path.name).read_text(), path.name)
+
     def test_prior_assistant_turns_for_concession_cases(self):
         by = {c['id'][:3]: c for c in self.new}
         for key in ('d02', 'h02', 'd06'):
