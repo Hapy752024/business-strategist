@@ -32,6 +32,7 @@
             }
           },
           "searches_run": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+          "pages_opened": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 2048}},
           "rationale": {"type": "string", "minLength": 1, "maxLength": 1200},
           "proposed_confidence": {"enum": ["unresolved", "low", "medium", "high"]}
         },
@@ -39,6 +40,10 @@
           {
             "if": {"properties": {"verdict": {"enum": ["falsified", "weakened"]}}},
             "then": {"properties": {"evidence": {"minItems": 1}}}
+          },
+          {
+            "if": {"properties": {"verdict": {"const": "survived"}}},
+            "then": {"required": ["pages_opened"], "properties": {"pages_opened": {"minItems": 1}}}
           }
         ]
       }
