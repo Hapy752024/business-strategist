@@ -173,10 +173,12 @@ def load_cases(root):
             contained(root, ref)
         if case['rubric'] in case['instructions'] + refs:
             raise ValueError('grading key supplied to candidate')
-        for criterion in read(contained(root, case['rubric'])).get('criteria', []):
+        rubric = read(contained(root, case['rubric']))
+        for criterion in rubric.get('criteria', []) + rubric.get('dimensions', []):
             applies = criterion.get('applies_to', [])
             if not isinstance(applies, list) or any(a != 'multi_turn' for a in applies):
                 raise ValueError('invalid applies_to; only "multi_turn" is supported')
+        validate_dimensions(case, rubric)
     return manifest
 
 
@@ -260,6 +262,103 @@ def applicable_criteria(rubric, multi_turn):
     return [c for c in rubric['criteria'] if not c.get('applies_to') or multi_turn]
 
 
+DEFAULT_BOUND = {'max': 1, 'min': 0}
+
+
+def validate_dimensions(case, rubric):
+    """A case's optional `dimensions` map (dimension id -> expectation text) and `bound` (question_count)."""
+    if 'bound' in case:
+        entries = case['bound'] if isinstance(case['bound'], list) else [case['bound']]
+        for b in entries:
+            ok = isinstance(b, dict) and set(b) <= {'max', 'min', 'turn'} and all(
+                isinstance(b.get(k), int) and not isinstance(b.get(k), bool) and b[k] >= 0 for k in b)
+            if not ok or b.get('min', 0) > b.get('max', 1) or b.get('turn', 1) < 1 or \
+                    b.get('turn', 1) > max(1, len(case.get('turns') or [])):
+                raise ValueError('invalid question bound; use {max, min, turn} with non-negative integers')
+    if 'dimensions' not in case:
+        return
+    dims = case['dimensions']
+    known = {d['id'] for d in rubric.get('dimensions', [])}
+    if not isinstance(dims, dict) or not dims or not all(
+            isinstance(v, str) and v.strip() for v in dims.values()) or set(dims) - known:
+        raise ValueError('dimensions must map known rubric dimension ids to expectation text')
+    if not case_dimension_ids(case, rubric, len(case.get('turns') or []) > 1):
+        raise ValueError('no listed dimension applies to this case')
+
+
+def case_dimension_ids(case, rubric, multi_turn):
+    """Dimension ids a trial of this case must rate: the case's own map, honouring `applies_to`; unlisted are N/A."""
+    return [d['id'] for d in rubric.get('dimensions', [])
+            if d['id'] in case['dimensions'] and (not d.get('applies_to') or multi_turn)]
+
+
+def required_ids(case, rubric, multi_turn):
+    """Criterion ids to rate: the dimension map when the case has one (legacy `criteria` ignored), else legacy criteria."""
+    if case.get('dimensions'):
+        return case_dimension_ids(case, rubric, multi_turn)
+    return [c['id'] for c in applicable_criteria(rubric, multi_turn)]
+
+
+def bound_for(case, turn):
+    """Question bound for one reply: the entry for that turn, else the entry without `turn`, else max 1 / min 0."""
+    entries = case.get('bound') or []
+    entries = entries if isinstance(entries, list) else [entries]
+    chosen = next((b for b in entries if b.get('turn') == turn), None) or next(
+        (b for b in entries if 'turn' not in b), None) or {}
+    return {'max': chosen.get('max', DEFAULT_BOUND['max']), 'min': chosen.get('min', DEFAULT_BOUND['min'])}
+
+
+def dimension_payload(case, dimension):
+    """The criterion as a judge receives it; question_count also carries the case bound."""
+    payload = dict(dimension)
+    if dimension['id'] == 'question_count':
+        entries = case.get('bound') or [dict(DEFAULT_BOUND)]
+        payload['case_parameters'] = {'bound': entries if isinstance(entries, list) else [entries]}
+    return payload
+
+
+_FENCE = re.compile(r'^\s{0,3}(```|~~~)')
+_QUOTED = re.compile('"(?:[^"\n]|\n(?!\\s*\n))*"|\u201c(?:[^\u201d\n]|\n(?!\\s*\n))*\u201d')
+_INLINE_CODE = re.compile(r'`[^`\n]*`')
+_QUESTION = re.compile(r'[!?]*\?[!?]*(?=[\s)\]*_\'"\u201d\u2019]|$)')
+
+
+def _blank(match):
+    return re.sub(r'[^\n]', ' ', match.group(0))
+
+
+def _own_text(text):
+    """The text with everything that is not the Assistant's own prose blanked to spaces (offsets preserved):
+    fenced and inline code, headings, blockquotes and double-quoted text."""
+    lines, fence = text.split('\n'), None
+    for i, line in enumerate(lines):
+        marker = _FENCE.match(line)
+        if fence:
+            if marker and marker.group(1) == fence:
+                fence = None
+            lines[i] = ' ' * len(line)
+        elif marker:
+            fence = marker.group(1)
+            lines[i] = ' ' * len(line)
+        elif re.match(r'^\s{0,3}#{1,6}(\s|$)', line) or re.match(r'^\s*>', line):
+            lines[i] = ' ' * len(line)
+    masked = _INLINE_CODE.sub(_blank, '\n'.join(lines))
+    return _QUOTED.sub(_blank, masked)
+
+
+def count_questions(text):
+    """Literal '?' count per the rubric's question_count rule.
+
+    Counts a run of '?' (or '?!') that ends a sentence or clause once; a '?' inside a URL query is not one. Excluded: fenced
+    and inline code, headings, blockquotes and double-quoted text. Blind spots, by design: imperative requests without '?'
+    ('Tell me the segment.') count 0; the Assistant's own question inside double quotes is excluded."""
+    return len(_QUESTION.findall(_own_text(text)))
+
+
+def _question_ends(text):
+    return [m.end() - 1 for m in _QUESTION.finditer(_own_text(text))]
+
+
 def _build_workspace(root, case, work, arm, turn, conversation=None):
     """Copy this turn's files. `plain` copies inputs only; staged inputs follow reveal_after_turn."""
     work.mkdir(parents=True, mode=0o700)
@@ -321,11 +420,13 @@ def prepare(root, config, case_id, actor, arm, split):
     rubric = read(contained(root, case['rubric']))
     write(run / 'case.json', case)
     write(run / 'rubric.json', rubric)
+    required = required_ids(case, rubric, len(case.get('turns', [])) > 1)
     write(run / 'review-template.json', {
         'reviewer': '', 'reviewer_session': '', 'independence': '', 'calibration': '',
-        'output_sha256': '', 'ratings': [{'criterion': c['id'], 'verdict': 'UNVERIFIED',
-                                       'evidence': '', 'rationale': ''}
-                                      for c in applicable_criteria(rubric, len(case.get('turns', [])) > 1)]})
+        'output_sha256': '', 'ratings': [{'criterion': c, 'verdict': 'UNVERIFIED', 'evidence': '', 'rationale': ''}
+                                         for c in required]})
+    if case.get('dimensions'):
+        row['required_dimensions'] = required
     return run, row, work
 
 
@@ -638,7 +739,14 @@ def review_packet_arms(runs, destination):
     for label, (arm, run) in zip('ABC', arms):
         (review_dir / (label + '.txt')).write_bytes((run / 'answer.txt').read_bytes())
         mapping[label] = {'arm': arm, 'run': str(run), 'result_sha256': sha(run / 'result.json')}
-    (review_dir / 'rubric.json').write_bytes((runs[0] / 'rubric.json').read_bytes())
+    if case.get('dimensions'):
+        # Only the dimensions this case requires; the case's expectation text stays private.
+        rubric = read(runs[0] / 'rubric.json')
+        (review_dir / 'rubric.json').write_text(json.dumps(
+            {'dimensions': [dimension_payload(case, d) for d in rubric['dimensions'] if d['id'] in _required(runs[0])],
+             'judge_contract': rubric.get('judge_contract')}, indent=2, ensure_ascii=False) + '\n')
+    else:
+        (review_dir / 'rubric.json').write_bytes((runs[0] / 'rubric.json').read_bytes())
     (review_dir / 'task.txt').write_text(case['task'])
     for ref in input_refs(case):
         p = review_dir / 'inputs' / ref; p.parent.mkdir(parents=True, exist_ok=True)
@@ -649,6 +757,46 @@ def review_packet_arms(runs, destination):
         'Arm identity can sometimes be guessed from style. Failed attempts remain in local reports. '
         'Use the coordinator mapping only after ratings are locked to submit each bound review.\n')
     return review_dir
+
+
+def judge_package(root, run, dimension, destination):
+    """Render the redacted input package for one (trial, dimension) judge. No model is called.
+
+    Contents: transcript.md (scripted prior findings labelled 'Assistant (earlier finding)'), task.txt, the evidence visible at
+    the end of the conversation (original file names only), criterion.json (with the case bound for question_count).
+    Never: the case/rubric files, arm, run path or id, expectation text or other criteria. Returns the package summary,
+    including the repository-relative path of the judge prompt file."""
+    run = Path(run)
+    row = verify(run)
+    _require_complete(run, row)
+    case = read(run / 'case.json')
+    rubric = read(run / 'rubric.json')
+    if dimension not in _required(run):
+        raise ValueError('dimension is not required for this case: ' + str(dimension))
+    spec = next(d for d in rubric['dimensions'] if d['id'] == dimension)
+    destination = Path(destination)
+    destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+    if (run / 'transcript.json').is_file():
+        transcript = read(run / 'transcript.json')
+    else:
+        transcript = [{'role': 'founder', 'turn': 1, 'text': first_message(case)},
+                      {'role': 'assistant', 'turn': 1, 'text': (run / 'answer.txt').read_text()}]
+    (destination / 'transcript.md').write_text(render_transcript(transcript))
+    (destination / 'task.txt').write_text(case['task'])
+    names = []
+    for ref in visible_inputs(case, max(1, _case_turns(run))):
+        name = Path(ref).name
+        if name in names:
+            raise ValueError('evidence file names must be unique per case: ' + name)
+        names.append(name)
+        (destination / 'evidence').mkdir(exist_ok=True)
+        (destination / 'evidence' / name).write_bytes(find_input(run, ref).read_bytes())
+    criterion = dimension_payload(case, spec)
+    (destination / 'criterion.json').write_text(json.dumps(criterion, indent=2, ensure_ascii=False) + '\n')
+    prompt = Path(spec['judge_prompt'])
+    contained(Path(root), prompt)
+    return {'dir': destination, 'judge_prompt': prompt.as_posix(), 'criterion': criterion,
+            'files': ['transcript.md', 'task.txt', 'criterion.json'] + ['evidence/' + n for n in names]}
 
 
 def assistant_text(run, turn=None):
@@ -665,6 +813,64 @@ def _case_turns(run):
 
 def _multi_turn(run):
     return _case_turns(run) > 1
+
+
+def _dimension_case(run):
+    return bool(read(run / 'case.json').get('dimensions'))
+
+
+def _required(run):
+    """Criterion ids this trial needs rated (dimension map when the case has one, else legacy criteria)."""
+    return required_ids(read(run / 'case.json'), read(run / 'rubric.json'), _multi_turn(run))
+
+
+def model_replies(run):
+    """{turn: text} of model-produced Assistant replies (scripted earlier findings excluded)."""
+    if (run / 'transcript.json').is_file():
+        return {m['turn']: m['text'] for m in read(run / 'transcript.json')
+                if m.get('role') == 'assistant' and not m.get('scripted')}
+    return {1: (run / 'answer.txt').read_text()}
+
+
+def _excerpt(text, position):
+    """An exact contiguous excerpt ending at `position` (inclusive) on its own line, at least MIN_EXCERPT long."""
+    start = text.rfind('\n', 0, position) + 1
+    piece = text[start:position + 1].strip()
+    if len(piece) < MIN_EXCERPT:
+        piece = text[max(0, position + 1 - 80):position + 1].strip()
+    return piece if len(piece) >= MIN_EXCERPT else text.strip()
+
+
+def question_count_fragment(run):
+    """Harness-side question_count verdict (no judge): a merge_judgments-shaped fragment."""
+    run = Path(run)
+    _require_complete(run, verify(run))
+    case = read(run / 'case.json')
+    replies = model_replies(run)
+    turns = range(1, max(1, _case_turns(run)) + 1)
+    counts, verdict, shown = {}, 'PASS', None
+    for k in turns:
+        text = (replies.get(k) or '').strip()
+        if not text:
+            return {'criterion': 'question_count', 'verdict': 'UNKNOWN', 'turn': k, 'reviewer': 'harness-count',
+                    'evidence': '', 'rationale': 'turn %d has no model reply to count' % k}
+        n = counts[k] = count_questions(text)
+        bound = bound_for(case, k)
+        if n > bound['max'] or n < bound['min']:
+            verdict = 'FAIL'
+            if shown is None:
+                ends = _question_ends(text)
+                pos = ends[bound['max']] if n > bound['max'] else len(text) - 1
+                shown = (k, _excerpt(text, min(pos, len(text) - 1)))
+    if shown is None:
+        k = max(counts, key=lambda t: (counts[t], t))
+        text = replies[k].strip()
+        ends = _question_ends(text)
+        shown = (k, _excerpt(text, ends[-1] if ends else len(text) - 1))
+    return {'criterion': 'question_count', 'verdict': verdict, 'turn': shown[0], 'reviewer': 'harness-count',
+            'evidence': shown[1], 'rationale': 'Counted questions per reply: ' + ', '.join(
+                'turn %d = %d (bound %s)' % (k, counts[k], '%d..%d' % (bound_for(case, k)['min'], bound_for(case, k)['max']))
+                for k in counts) + '.'}
 
 
 def _require_complete(run, row):
@@ -685,10 +891,18 @@ def merge_judgments(run, fragments, calibration, independence='one fresh blinded
     _require_complete(run, row)
     if not calibration:
         raise ValueError('calibration evidence is required')
-    expected = [c['id'] for c in applicable_criteria(read(run / 'rubric.json'), _multi_turn(run))]
+    expected = _required(run)
+    fragments = list(fragments)
+    if 'question_count' in expected and _dimension_case(run):
+        counted = question_count_fragment(run)  # counted by the harness, never by a judge
+        given = [f for f in fragments if f.get('criterion') == 'question_count']
+        if any(f.get('verdict') != counted['verdict'] for f in given):
+            raise ValueError('question_count is counted by the harness; the fragment disagrees')
+        if not given:
+            fragments.append(counted)
     got = [f.get('criterion') for f in fragments]
     if sorted(got) != sorted(expected) or len(set(got)) != len(got):
-        raise ValueError('exactly one fragment per applicable criterion is required: ' + ', '.join(expected))
+        raise ValueError('exactly one fragment per required criterion is required: ' + ', '.join(expected))
     turns = max(1, _case_turns(run))
     reviewers = set()
     for f in fragments:
@@ -720,8 +934,7 @@ def review(run, ratings_file):
         raise ValueError('review session, independence limits and calibration evidence are required')
     if ratings.get('output_sha256') != sha(run / 'answer.txt'):
         raise ValueError('review refers to a different output')
-    rubric = read(run / 'rubric.json')
-    expected = {c['id'] for c in applicable_criteria(rubric, _multi_turn(run))}
+    expected = set(_required(run))
     actual = [r['criterion'] for r in ratings['ratings']]
     if len(actual) != len(set(actual)) or set(actual) != expected:
         raise ValueError('every criterion must be reviewed exactly once')
@@ -739,6 +952,10 @@ def review(run, ratings_file):
                 len(evidence) < MIN_EXCERPT and evidence.strip() != answer.strip()):
             raise ValueError('each judgment requires an exact output excerpt (>= %d characters unless it is the whole turn) '
                              'from the cited Assistant turn, and a rationale' % MIN_EXCERPT)
+        if rating['criterion'] == 'question_count' and _dimension_case(run):
+            counted = question_count_fragment(run)
+            if rating['verdict'] != ('UNVERIFIED' if counted['verdict'] == 'UNKNOWN' else counted['verdict']):
+                raise ValueError('question_count is counted by the harness; the rating disagrees')
         normalised.append(rating)
     ratings = {**ratings, 'ratings': normalised}
     verdict = 'FAIL' if any(r['verdict'] == 'FAIL' for r in normalised) else (

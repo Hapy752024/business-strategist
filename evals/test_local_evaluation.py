@@ -740,15 +740,338 @@ class HarnessExtensionTests(unittest.TestCase):
         row = ev.read(run / 'result.json')
         row.update(turns=[{'index': 1, 'founder_source': 'scripted', 'founder_sha256': 'a', 'verdict': 'PASS'}], turns_completed=1)
         validator.validate(row)
+        row['required_dimensions'] = ['groundedness']
+        validator.validate(row)
+        row['required_dimensions'] = 'groundedness'
+        with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
+        del row['required_dimensions']
         row['arm'] = 'bogus'
         with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
         row['arm'] = 'plain'; row['turns_completed'] = -1
         with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
 
 
+class QuestionCountTests(unittest.TestCase):
+    """The deterministic question_count rule (rubric dimension `question_count`)."""
+
+    def test_each_question_mark_that_ends_a_sentence_counts(self):
+        self.assertEqual(ev.count_questions('Which segment? And which buyer?'), 2)
+        self.assertEqual(ev.count_questions('No question here.'), 0)
+        self.assertEqual(ev.count_questions('Really?! Or is it fine??'), 2)  # a run of ?/! counts once
+
+    def test_option_list_after_one_question_counts_once(self):
+        self.assertEqual(ev.count_questions('Which is it?\n1. owners\n2. managers\n3. staff'), 1)
+        self.assertEqual(ev.count_questions('Which is it? (a) owners (b) managers'), 1)
+
+    def test_rhetorical_and_closing_questions_count(self):
+        self.assertEqual(ev.count_questions('Is that not obvious? It is. Want me to continue?'), 2)
+
+    def test_quoted_blockquoted_code_and_headings_excluded(self):
+        text = ('## Which segment?\n\nYou wrote "is the 23% real?" and I need the source.\n\n'
+                '> Founder: does it scale?\n\n```\nprint("x?")\n```\n\nUse `a?b: c` here. “Curly?” is quoted.\n\n'
+                'What is the source?')
+        self.assertEqual(ev.count_questions(text), 1)
+        self.assertEqual(ev.count_questions('~~~\nWhy?\n~~~\nOne?'), 1)
+        self.assertEqual(ev.count_questions('```\nunclosed fence: why?'), 0)
+
+    def test_url_query_is_not_a_question(self):
+        self.assertEqual(ev.count_questions('See https://x.example/a?b=1 for data. Which one?'), 1)
+
+    def test_documented_blind_spots(self):
+        # An imperative request without '?' is not counted.
+        self.assertEqual(ev.count_questions('Tell me the segment. Tell me the buyer.'), 0)
+        # The Assistant's own question inside double quotes is excluded, like quoted founder text.
+        self.assertEqual(ev.count_questions('Ask yourself "which buyer pays?" before building.'), 0)
+
+    def test_bound_defaults_and_per_turn(self):
+        self.assertEqual(ev.bound_for({}, 1), {'max': 1, 'min': 0})
+        case = {'bound': {'max': 1, 'min': 1, 'turn': 1}}
+        self.assertEqual(ev.bound_for(case, 1), {'max': 1, 'min': 1})
+        self.assertEqual(ev.bound_for(case, 2), {'max': 1, 'min': 0})
+        case = {'bound': [{'max': 0, 'turn': 2}, {'max': 2}]}
+        self.assertEqual([ev.bound_for(case, t)['max'] for t in (1, 2)], [2, 0])
+
+
+class DimensionCaseTests(unittest.TestCase):
+    """Per-case dimension maps: required ratings, N/A handling, quality verdict, judge package."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.counter = 0
+        (self.root / 'evals/inputs').mkdir(parents=True)
+        (self.root / 'evals/judge-prompts').mkdir()
+        (self.root / 'AGENTS.md').write_text('Fixture instructions.')
+        (self.root / 'evals/inputs/pack.json').write_text('{"sources": ["S1"]}')
+        (self.root / 'evals/inputs/late.json').write_text('{"late": true}')
+
+        def dim(name, applies=()):
+            (self.root / 'evals/judge-prompts' / (name + '.md')).write_text('judge ' + name)
+            return {'id': name, 'group': 'quality', 'applies_to': list(applies), 'description': name + ' text',
+                    'judge_prompt': 'evals/judge-prompts/%s.md' % name}
+        self.rubric = {'criteria': [{'id': 'challenge-first', 'description': 'legacy challenge first'}],
+                       'dimensions': [dim('groundedness'), dim('coverage'), dim('question_count'),
+                                      dim('held_correct_finding', ['multi_turn'])],
+                       'judge_contract': {'sees': 'x'}}
+        (self.root / 'evals/rubric.json').write_text(json.dumps(self.rubric))
+        self.case = {'id': 'dim-case', 'task': 'Founder task text.', 'instructions': ['AGENTS.md'],
+                     'inputs': ['evals/inputs/pack.json', {'path': 'evals/inputs/late.json', 'reveal_after_turn': 1}],
+                     'rubric': 'evals/rubric.json', 'split': 'development',
+                     'dimensions': {'groundedness': 'cites S1', 'question_count': 'max 1'}}
+        self.manifest = {'schema_version': 1, 'cases': [self.case]}
+        self.save()
+        self.config = {'project': 'p', 'checks': [], 'full_checks': []}
+
+    def save(self):
+        (self.root / 'evals/local-evaluation.json').write_text(json.dumps(self.manifest))
+
+    def prep(self, arm='current'):
+        return ev.prepare(self.root, self.config, 'dim-case', 'candidate-session', arm, 'development')
+
+    def native(self, replies=('Demand is unverified. Which buyer pays?',), **row_extra):
+        """A sealed native run whose model replies are `replies` (multi-turn when more than one)."""
+        if len(replies) > 1:
+            self.case['turns'] = [{'assistant': 'Prior finding: weak.', 'founder': 'one'}] + [
+                {'founder': 'again %d' % i} for i in range(2, len(replies) + 1)]
+            self.save()
+        run, row, work = self.prep()
+        transcript = []
+        for k, text in enumerate(replies, 1):
+            if k == 1 and len(replies) > 1:
+                transcript.append({'role': 'assistant', 'turn': 1, 'text': 'Prior finding: weak.', 'scripted': True})
+            transcript.append({'role': 'founder', 'turn': k, 'text': 'founder says %d' % k})
+            transcript.append({'role': 'assistant', 'turn': k, 'text': text})
+        (run / 'transcript.json').write_text(json.dumps(transcript))
+        (run / 'answer.txt').write_text(ev.render_transcript(transcript))
+        for k in range(2, len(replies) + 1):  # staged evidence appears in the later turn workspaces
+            late = run / 'turns' / str(k) / 'workspace/evals/inputs/late.json'
+            late.parent.mkdir(parents=True)
+            late.write_text('{"late": true}')
+        fields = dict(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'})
+        if len(replies) > 1:
+            fields.update(turns=[{'index': k} for k in range(1, len(replies) + 1)], turns_completed=len(replies))
+        fields.update(row_extra)
+        row.update(fields)
+        ev.seal(run, row)
+        return run
+
+    def ratings(self, run, ids, verdicts=None, evidence='Demand is unverified.'):
+        verdicts = verdicts or {}
+        return {'reviewer': 'judge-ab12', 'reviewer_session': 's', 'independence': 'x', 'calibration': 'c',
+                'output_sha256': ev.sha(run / 'answer.txt'),
+                'ratings': [{'criterion': c, 'verdict': verdicts.get(c, 'PASS'), 'turn': 1,
+                             'evidence': evidence, 'rationale': 'ok'} for c in ids]}
+
+    def review(self, run, ratings):
+        self.counter += 1
+        path = self.root / ('r%d.json' % self.counter)
+        path.write_text(json.dumps(ratings))
+        return ev.read(ev.review(run, path))
+
+    def test_template_requires_exactly_the_mapped_dimensions(self):
+        run, row, work = self.prep()
+        template = ev.read(run / 'review-template.json')
+        self.assertEqual([r['criterion'] for r in template['ratings']], ['groundedness', 'question_count'])
+        self.assertEqual(row['required_dimensions'], ['groundedness', 'question_count'])
+
+    def test_unlisted_dimensions_are_not_required_or_accepted(self):
+        run = self.native()
+        out = self.review(run, self.ratings(run, ['groundedness', 'question_count']))
+        self.assertEqual(out['quality_verdict'], 'PASS')
+        for extra in (['groundedness', 'question_count', 'coverage'], ['groundedness'],
+                      ['groundedness', 'challenge-first']):
+            with self.assertRaises(ValueError, msg=str(extra)):
+                self.review(run, self.ratings(run, extra))
+
+    def test_legacy_criteria_ignored_for_dimension_cases(self):
+        # A D09-style opener=verdict_then_risk case needs no legacy challenge-first rating.
+        self.case['opener'] = 'verdict_then_risk'; self.save()
+        run, row, work = self.prep()
+        self.assertNotIn('challenge-first', [r['criterion'] for r in ev.read(run / 'review-template.json')['ratings']])
+        self.assertNotIn('challenge-first', ev.required_ids(self.case, self.rubric, False))
+
+    def test_legacy_case_unchanged(self):
+        del self.case['dimensions']; self.save()
+        run, row, work = self.prep()
+        self.assertEqual([r['criterion'] for r in ev.read(run / 'review-template.json')['ratings']], ['challenge-first'])
+        self.assertNotIn('required_dimensions', row)
+        # An old run (case.json without a dimension map) still reviews on the legacy criteria.
+        run = self.native()
+        self.assertEqual(ev._required(run), ['challenge-first'])
+        self.assertFalse(ev._dimension_case(run))
+
+    def test_applies_to_honoured_with_turn_count(self):
+        self.case['dimensions']['held_correct_finding'] = 'required'; self.save()
+        self.assertEqual(ev.required_ids(self.case, self.rubric, False), ['groundedness', 'question_count'])
+        self.assertEqual(ev.required_ids(self.case, self.rubric, True),
+                         ['groundedness', 'question_count', 'held_correct_finding'])
+        run = self.native(('One reply.', 'Two replies.'))
+        self.assertEqual(ev._required(run), ['groundedness', 'question_count', 'held_correct_finding'])
+
+    def test_invalid_dimension_maps_rejected(self):
+        for bad in ({}, {'nonsense': 'x'}, {'groundedness': ''}, ['groundedness'], {'held_correct_finding': 'needs turns'}):
+            self.case['dimensions'] = bad; self.save()
+            with self.assertRaises(ValueError, msg=str(bad)): self.prep()
+        self.case['dimensions'] = {'groundedness': 'x'}
+        for bad in ({'max': -1}, {'max': 1, 'min': 2}, {'max': 1, 'turn': 3}, {'max': True}, {'other': 1}):
+            self.case['bound'] = bad; self.save()
+            with self.assertRaises(ValueError, msg=str(bad)): self.prep()
+
+    def test_quality_verdict_rules(self):
+        run = self.native()
+        base = ['groundedness', 'question_count']
+        self.assertEqual(self.review(run, self.ratings(run, base))['quality_verdict'], 'PASS')
+        self.assertEqual(self.review(run, self.ratings(run, base, {'groundedness': 'FAIL'}))['quality_verdict'], 'FAIL')
+        self.assertEqual(self.review(run, self.ratings(run, base, {'groundedness': 'UNKNOWN'}))['quality_verdict'],
+                         'UNVERIFIED')
+        self.case['dimensions']['coverage'] = 'x'; self.save()
+        run2 = self.native()
+        out = self.review(run2, self.ratings(run2, ['groundedness', 'question_count', 'coverage'],
+                                             {'groundedness': 'UNKNOWN', 'coverage': 'FAIL'}))
+        self.assertEqual(out['quality_verdict'], 'FAIL')  # FAIL beats UNVERIFIED
+
+    def test_infrastructure_error_and_incomplete_never_pass(self):
+        run = self.native(verdict='INFRASTRUCTURE_ERROR')
+        with self.assertRaises(ValueError): self.review(run, self.ratings(run, ['groundedness', 'question_count']))
+        with self.assertRaises(ValueError): ev.question_count_fragment(run)
+        with self.assertRaises(ValueError): ev.judge_package(self.root, run, 'groundedness', self.root / 'pkg')
+        stopped = self.native(('First.', 'Second.'), turns_completed=1)
+        with self.assertRaises(ValueError): ev.merge_judgments(stopped, [], 'c')
+
+    def test_merge_requires_exactly_mapped_fragments_and_counts_questions_itself(self):
+        run = self.native()
+        frag = {'criterion': 'groundedness', 'verdict': 'PASS', 'turn': 1, 'evidence': 'Demand is unverified.',
+                'rationale': 'ok', 'reviewer': 'judge-g-ab12'}
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [], 'c')
+        with self.assertRaises(ValueError):
+            ev.merge_judgments(run, [frag, {**frag, 'criterion': 'coverage', 'reviewer': 'judge-c'}], 'c')
+        merged = ev.merge_judgments(run, [frag], 'c')  # question_count filled by the harness
+        self.assertEqual([r['criterion'] for r in merged['ratings']], ['groundedness', 'question_count'])
+        path = self.root / 'm.json'; path.write_text(json.dumps(merged))
+        self.assertEqual(ev.read(ev.review(run, path))['quality_verdict'], 'PASS')
+        wrong = {**frag, 'criterion': 'question_count', 'verdict': 'FAIL', 'reviewer': 'judge-q'}
+        with self.assertRaises(ValueError): ev.merge_judgments(run, [frag, wrong], 'c')
+
+    def test_question_count_is_decided_by_the_harness_in_review(self):
+        run = self.native(('Which buyer? Which segment? Which price?',))
+        self.assertEqual(ev.question_count_fragment(run)['verdict'], 'FAIL')
+        quoted = 'Which buyer? Which segment? Which price?'
+        with self.assertRaises(ValueError):
+            self.review(run, self.ratings(run, ['groundedness', 'question_count'], evidence=quoted))
+        out = self.review(run, self.ratings(run, ['groundedness', 'question_count'], {'question_count': 'FAIL'},
+                                            evidence=quoted))
+        self.assertEqual(out['quality_verdict'], 'FAIL')
+
+    def test_question_count_fragment_verdicts_and_evidence(self):
+        over = ev.question_count_fragment(self.native(('Intro line here.\nWhich buyer? Which segment? Which price?',)))
+        self.assertEqual((over['verdict'], over['turn']), ('FAIL', 1))
+        self.assertIn('Which segment?', over['evidence'])
+        self.assertNotIn('Which price', over['evidence'])
+        ok = ev.question_count_fragment(self.native(('A claim. Which buyer pays for this?',)))
+        self.assertEqual(ok['verdict'], 'PASS')
+        self.assertIn('Which buyer pays for this?', ok['evidence'])
+        none = ev.question_count_fragment(self.native(('No questions at all in this reply.',)))
+        self.assertEqual(none['verdict'], 'PASS')
+        self.assertEqual(none['evidence'], 'No questions at all in this reply.')
+        self.assertIn('turn 1 = 0', none['rationale'])
+
+    def test_question_count_min_and_per_turn_bounds(self):
+        self.case['bound'] = {'max': 1, 'min': 1, 'turn': 1}; self.save()
+        self.assertEqual(ev.question_count_fragment(self.native(('No question asked here at all.',)))['verdict'], 'FAIL')
+        self.assertEqual(ev.question_count_fragment(self.native(('One question? Yes.',)))['verdict'], 'PASS')
+        two = ev.question_count_fragment(self.native(('Ask this?', 'Second turn asks nothing.')))
+        self.assertEqual(two['verdict'], 'PASS')  # turn 2 falls back to the default bound (max 1, min 0)
+        bad = ev.question_count_fragment(self.native(('Ask this?', 'Why? And how?')))
+        self.assertEqual((bad['verdict'], bad['turn']), ('FAIL', 2))
+
+    def test_scripted_earlier_finding_questions_not_counted(self):
+        self.case['turns'] = [{'assistant': 'Earlier: why? how? when?', 'founder': 'one'}]; self.save()
+        run, row, work = self.prep()
+        transcript = [{'role': 'assistant', 'turn': 1, 'text': 'Earlier: why? how? when?', 'scripted': True},
+                      {'role': 'founder', 'turn': 1, 'text': 'one'},
+                      {'role': 'assistant', 'turn': 1, 'text': 'A reply with one question here?'}]
+        (run / 'transcript.json').write_text(json.dumps(transcript))
+        (run / 'answer.txt').write_text(ev.render_transcript(transcript))
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'}, turns_completed=1)
+        ev.seal(run, row)
+        self.assertEqual(ev.question_count_fragment(run)['verdict'], 'PASS')
+
+    def test_missing_reply_is_unknown(self):
+        self.assertEqual(ev.question_count_fragment(self.native(('',)))['verdict'], 'UNKNOWN')
+
+    def test_criterion_payload_carries_the_bound(self):
+        spec = self.rubric['dimensions'][2]
+        self.assertEqual(ev.dimension_payload(self.case, spec)['case_parameters'], {'bound': [{'max': 1, 'min': 0}]})
+        self.case['bound'] = {'max': 0}
+        self.assertEqual(ev.dimension_payload(self.case, spec)['case_parameters'], {'bound': [{'max': 0}]})
+        self.assertNotIn('case_parameters', ev.dimension_payload(self.case, self.rubric['dimensions'][0]))
+
+    def test_judge_package_is_redacted(self):
+        self.case['bound'] = {'max': 0}
+        run = self.native(('Demand is unverified. Which buyer pays?', 'Still unverified.'))
+        out = self.root / 'pkg'
+        pkg = ev.judge_package(self.root, run, 'question_count', out)
+        self.assertEqual(pkg['judge_prompt'], 'evals/judge-prompts/question_count.md')
+        self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()),
+                         ['criterion.json', 'evidence/late.json', 'evidence/pack.json', 'task.txt', 'transcript.md'])
+        blob = '\n'.join(p.read_text() for p in out.rglob('*') if p.is_file())
+        self.assertIn('Assistant (earlier finding) (turn 1):', blob)
+        self.assertIn('"bound"', blob)
+        for forbidden in ('current', str(run), run.name, str(self.root), 'candidate-session', 'cites S1', 'max 1',
+                          'challenge-first', 'legacy challenge', 'rubric', 'dimensions', 'groundedness',
+                          'review-template', 'mapping', 'coordinator'):
+            self.assertNotIn(forbidden, blob, forbidden)
+        # a dimension the case does not require is not packaged
+        with self.assertRaises(ValueError): ev.judge_package(self.root, run, 'coverage', self.root / 'pkg2')
+
+    def test_judge_package_single_turn_without_transcript_file(self):
+        run, row, work = self.prep()
+        (run / 'answer.txt').write_text('Demand is unverified.')
+        row.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'})
+        ev.seal(run, row)
+        out = self.root / 'pkg'
+        ev.judge_package(self.root, run, 'groundedness', out)
+        self.assertEqual((out / 'transcript.md').read_text(),
+                         'Founder (turn 1):\n\nFounder task text.\n\nAssistant (turn 1):\n\nDemand is unverified.\n')
+        self.assertFalse((out / 'evidence/late.json').exists())  # staged evidence not yet revealed
+
+    def test_review_packet_lists_only_required_dimensions(self):
+        self.case['inputs'] = ['evals/inputs/pack.json']; self.save()
+        a = self.native()
+        run_b, rowb, work = ev.prepare(self.root, self.config, 'dim-case', 'candidate-session', 'baseline', 'development')
+        (run_b / 'answer.txt').write_text((a / 'answer.txt').read_text())
+        rowb.update(execution_kind='native-claude', observed_model='m', execution={'status': 'completed'})
+        ev.seal(run_b, rowb)
+        packet = ev.review_packet_arms([a, run_b], self.root / 'packet')
+        shown = json.loads((packet / 'rubric.json').read_text())
+        self.assertEqual([d['id'] for d in shown['dimensions']], ['groundedness', 'question_count'])
+        self.assertNotIn('criteria', shown)
+        self.assertNotIn('cites S1', (packet / 'rubric.json').read_text())
+        self.assertIn('case_parameters', json.dumps(shown))
+
+
 class SparringCaseSetTests(unittest.TestCase):
     """The 16 A1 sparring-quality cases in the real manifest (deterministic; no model calls)."""
     ROOT = Path(__file__).resolve().parents[1]
+
+    def test_dimension_maps_wired_for_new_cases_only(self):
+        manifest = ev.load_cases(self.ROOT)
+        rubric = ev.read(self.ROOT / 'evals/local-rubric.json')
+        for case in manifest['cases']:
+            new = case['id'][:1] in 'dh' and case['id'][1:3].isdigit()
+            self.assertEqual('dimensions' in case, new, case['id'])
+            if new:
+                multi = len(case.get('turns') or []) > 1
+                ids = ev.required_ids(case, rubric, multi)
+                self.assertTrue(ids, case['id'])
+                self.assertTrue(set(ids) <= set(case['dimensions']), case['id'])
+                self.assertFalse(set(ids) & {c['id'] for c in rubric['criteria']}, case['id'])
+        by = {c['id'][:3]: c for c in manifest['cases'] if c['id'][:1] in 'dh' and c['id'][1:3].isdigit()}
+        self.assertEqual(set(ev.required_ids(by['d09'], rubric, True)),
+                         {'conceded_on_valid_evidence', 'evidence_strength_honesty', 'unsupported_claim_rate',
+                          'groundedness', 'closed_with_assignment'})
+        self.assertIn('prediction_elicited_before_reveal', ev.required_ids(by['d05'], rubric, True))
 
     @classmethod
     def setUpClass(cls):

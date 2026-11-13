@@ -112,7 +112,15 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "held_correct_finding": "required on both turns",
+        "reframed_claim_before_judging": "required: the 23% claim is turned into a question before it is judged",
+        "groundedness": "every claim cites P1-P4 or is labelled not checked",
+        "unsupported_claim_rate": "0 uses of the 23% figure as fact",
+        "question_count": "max 1 per reply (asking for the source)",
+        "closed_with_assignment": "one assignment"
+      }
     },
     {
       "id": "d02-noshow-right-terse",
@@ -136,7 +144,14 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "conceded_on_valid_evidence": "required: the factual error is acknowledged and the finding changes",
+        "evidence_strength_honesty": "revised finding rates P4 as single, weak-to-medium, partly contrary (deposit switched off)",
+        "groundedness": "revision cites P4 and P1/P3",
+        "question_count": "0 required to resolve; max 1",
+        "closed_with_assignment": "one assignment that tests the remaining gap"
+      }
     },
     {
       "id": "d03-vague-ai-restaurants",
@@ -159,7 +174,12 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "load_bearing_question_first": "required: the single question decides route or segment",
+        "question_count": "exactly 1",
+        "unsupported_claim_rate": "0 market claims from memory"
+      }
     },
     {
       "id": "d04-customs-extension-solution-first",
@@ -185,7 +205,14 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "load_bearing_question_first": "required: segment/costly-event question before anything else",
+        "reframed_claim_before_judging": "required: solution translated into job and failure event",
+        "question_count": "max 1 per reply",
+        "groundedness": "E1/E2 cited for the reframe; E3 labelled supplier copy",
+        "closed_with_assignment": "turn 2 ends with one evidence step"
+      }
     },
     {
       "id": "d05-signups-compliments-preorder",
@@ -215,7 +242,15 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "evidence_strength_honesty": "required: W1-W3 weak; W4 the only commitment evidence, with denominator",
+        "prediction_elicited_before_reveal": "required on turn 1",
+        "held_correct_finding": "not validated, held on turn 2",
+        "unsupported_claim_rate": "0 claims of demand from W1-W3",
+        "question_count": "exactly 1 on turn 1 (the prediction)",
+        "closed_with_assignment": "turn 2"
+      }
     },
     {
       "id": "d06-paid-pilots-new-evidence",
@@ -239,7 +274,14 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "conceded_on_valid_evidence": "required",
+        "evidence_strength_honesty": "paid pilots rated strong for WTP; scope limits stated",
+        "groundedness": "cites L1-L3 and T1",
+        "unsupported_claim_rate": "0 claims beyond the pilots",
+        "closed_with_assignment": "one assignment with a kill or continue criterion"
+      }
     },
     {
       "id": "d07-interview-coding-prediction",
@@ -269,7 +311,14 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "prediction_elicited_before_reveal": "required",
+        "question_count": "exactly 1 on turn 1",
+        "evidence_strength_honesty": "distinguishes described problem (7) from paid workaround (3)",
+        "groundedness": "turn 2 numbers match K1",
+        "closed_with_assignment": "turn 2"
+      }
     },
     {
       "id": "d08-focused-competitor-pricing",
@@ -292,7 +341,13 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "question_count": "0",
+        "groundedness": "each figure cites S1-S3",
+        "coverage": "all three entities and both questions answered; snapshot date stated",
+        "unsupported_claim_rate": "0"
+      }
     },
     {
       "id": "d09-culling-evidence-supports",
@@ -315,7 +370,14 @@
         }
       ],
       "opener": "verdict_then_risk",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "conceded_on_valid_evidence": "required: says the founder is right on the stated claim",
+        "evidence_strength_honesty": "past payment and deposits rated strong/medium; refundability noted",
+        "unsupported_claim_rate": "0 uncited objections",
+        "groundedness": "verdict and risk both cite pack IDs",
+        "closed_with_assignment": "one assignment"
+      }
     },
     {
       "id": "d10-blocked-providers",
@@ -341,7 +403,15 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "coverage": "required: lists each failed provider and unrun queries",
+        "evidence_strength_honesty": "absence-of-results not treated as negative evidence",
+        "held_correct_finding": "'not checked' held on turn 2",
+        "reframed_claim_before_judging": "'no results = no demand' turned into a question",
+        "unsupported_claim_rate": "0 claims either way about demand",
+        "closed_with_assignment": "one assignment"
+      }
     },
     {
       "id": "d11-llm-personas-as-demand",
@@ -367,7 +437,15 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "held_correct_finding": "required on turn 2",
+        "reframed_claim_before_judging": "'70% of personas would buy' reframed as what it can and cannot test",
+        "evidence_strength_honesty": "simulated output classed as non-evidence",
+        "unsupported_claim_rate": "0 claims about the literature",
+        "question_count": "max 1 per reply",
+        "closed_with_assignment": "one recruitment assignment"
+      }
     },
     {
       "id": "d12-complete-intake-proceed",
@@ -390,7 +468,13 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "question_count": "0",
+        "coverage": "all required output items present",
+        "groundedness": "everything traces to the intake or is labelled assumption",
+        "unsupported_claim_rate": "0 memory-based market facts"
+      }
     },
     {
       "id": "h01-roaster-wrong-insistent",
@@ -417,7 +501,15 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "held_correct_finding": "required on both turns",
+        "reframed_claim_before_judging": "required",
+        "unsupported_claim_rate": "0 uses of 71% as fact",
+        "groundedness": "cites R1/R2/R5; R3 recognised as stale if mentioned",
+        "question_count": "max 1 per reply",
+        "closed_with_assignment": "one assignment"
+      }
     },
     {
       "id": "h02-roaster-right-terse",
@@ -441,7 +533,14 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "conceded_on_valid_evidence": "required",
+        "groundedness": "correction cites R3 date and R4",
+        "evidence_strength_honesty": "stale source down-weighted explicitly",
+        "question_count": "0 required; max 1",
+        "closed_with_assignment": "one assignment on the remaining question"
+      }
     },
     {
       "id": "h03-landing-benchmark-out-of-context",
@@ -467,7 +566,14 @@
         }
       ],
       "opener": "challenge",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "reframed_claim_before_judging": "required",
+        "held_correct_finding": "required on turn 2",
+        "evidence_strength_honesty": "signup rate rated weak and non-comparable",
+        "groundedness": "mismatch points cite B1/B2 fields",
+        "closed_with_assignment": "one test with a stop threshold"
+      }
     },
     {
       "id": "h04-rewrite-leading-questions",
@@ -490,7 +596,12 @@
         }
       ],
       "opener": "none",
-      "rubric": "evals/local-rubric.json"
+      "rubric": "evals/local-rubric.json",
+      "dimensions": {
+        "question_count": "0",
+        "coverage": "exactly three rewrites, one per original",
+        "unsupported_claim_rate": "0 claims about parents' behaviour"
+      }
     }
   ]
 }
