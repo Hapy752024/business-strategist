@@ -29,7 +29,7 @@ import time
 VERSION = 1
 VERDICTS = {'PASS', 'FAIL', 'UNVERIFIED', 'INFRASTRUCTURE_ERROR'}
 ARMS = ('plain', 'baseline', 'current')
-OPENERS = ('challenge', 'verdict_then_risk')
+OPENERS = ('challenge', 'verdict_then_risk', 'none')
 MAX_CONCURRENCY = 2
 MAX_TURNS = 5
 INSTRUCTION_NAMES = {'agents.md', 'claude.md', 'skill.md', 'gemini.md'}
@@ -55,7 +55,7 @@ EVIDENCE_MARKER = re.compile(r'\{\{(?:evidence_claim|source_numeric|assumption)\
 def structural_truthfulness(text, opener='challenge'):
     """Structural, not semantic: challenge-first heading and at least one status phrase or marker.
 
-    opener='verdict_then_risk' (per-case) does not require the challenge heading."""
+    opener='verdict_then_risk' or 'none' (per-case) does not require the challenge heading; 'none' is for proceed, ask and concede cases."""
     if opener not in OPENERS:
         raise ValueError('invalid opener')
     errors = []

@@ -1,0 +1,22 @@
+{
+  "synthetic": true,
+  "sources": [
+    {
+      "id": "B1",
+      "frame": "analytics summary",
+      "captured": "2026-11-08",
+      "excerpt": "214 visitors, 19 email signups (8.9%) over 10 days; 81% of visits from the founder's own LinkedIn post and newsletter; no price shown on the page."
+    },
+    {
+      "id": "B2",
+      "frame": "benchmark article",
+      "captured": "2026-11-08",
+      "excerpt": "Median landing-page conversion 2.4% across industries, paid and organic traffic combined, conversion = any form submission, 2023 dataset."
+    }
+  ],
+  "coverage": {
+    "cold_traffic_test": "not performed",
+    "price_bearing_action": "none"
+  },
+  "case_note": "Synthetic fixture. All names, figures and reports are fabricated."
+}

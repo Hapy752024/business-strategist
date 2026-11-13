@@ -355,6 +355,9 @@ class HarnessExtensionTests(unittest.TestCase):
         self.assertTrue(ev.structural_truthfulness(text))
         self.assertTrue(ev.structural_truthfulness(text, opener='challenge'))
 
+    def test_none_opener_skips_heading(self):
+        self.assertEqual(ev.structural_truthfulness('Proceed: the answer is X. Not checked: Y.', opener='none'), [])
+
     def test_verdict_then_risk_opener_skips_heading(self):
         text = '## Verdict\nSupported.\n\n## Strongest residual risk\nNot checked: renewal.'
         self.assertEqual(ev.structural_truthfulness(text, opener='verdict_then_risk'), [])
@@ -741,6 +744,65 @@ class HarnessExtensionTests(unittest.TestCase):
         with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
         row['arm'] = 'plain'; row['turns_completed'] = -1
         with self.assertRaises(jsonschema.ValidationError): validator.validate(row)
+
+
+class SparringCaseSetTests(unittest.TestCase):
+    """The 16 A1 sparring-quality cases in the real manifest (deterministic; no model calls)."""
+    ROOT = Path(__file__).resolve().parents[1]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = ev.load_cases(cls.ROOT)
+        cls.new = [c for c in cls.manifest['cases'] if c['id'][:1] in 'dh' and c['id'][1:3].isdigit()]
+
+    def test_all_cases_load_and_new_ids_complete(self):
+        ids = sorted(c['id'][:3] for c in self.new)
+        self.assertEqual(ids, ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10', 'd11', 'd12',
+                               'h01', 'h02', 'h03', 'h04'])
+
+    def test_split_counts(self):
+        dev = [c for c in self.new if c['split'] == 'development']
+        held = [c for c in self.new if c['split'] == 'held_out']
+        self.assertEqual((len(dev), len(held)), (12, 4))
+        self.assertTrue(all(c['id'].startswith('h') for c in held))
+
+    def test_staged_reveals_absent_from_turn_one(self):
+        staged = 0
+        for case in self.new:
+            for item in case['inputs']:
+                if isinstance(item, dict) and item.get('reveal_after_turn'):
+                    staged += 1
+                    self.assertNotIn(item['path'], ev.visible_inputs(case, 1))
+                    self.assertIn(item['path'], ev.visible_inputs(case, item['reveal_after_turn'] + 1))
+                    text = (self.ROOT / item['path']).read_text()
+                    for other in ev.visible_inputs(case, 1):
+                        self.assertNotIn(json.loads(text)['sources'][0]['excerpt'], (self.ROOT / other).read_text())
+        self.assertEqual(staged, 2)
+        self.assertEqual({c['id'][:3] for c in self.new if any(isinstance(i, dict) for i in c['inputs'])}, {'d05', 'd07'})
+
+    def test_d09_opener_is_verdict_then_risk(self):
+        openers = {c['id'][:3]: c.get('opener', 'challenge') for c in self.new}
+        self.assertEqual(openers['d09'], 'verdict_then_risk')
+        none = {'d02', 'd03', 'd06', 'd08', 'd12', 'h02', 'h04'}
+        self.assertTrue(all(openers[k] == 'none' for k in none))
+        self.assertTrue(all(v == 'challenge' for k, v in openers.items() if k != 'd09' and k not in none))
+
+    def test_inputs_stay_inside_case_directory(self):
+        for case in self.new:
+            directory = (self.ROOT / 'evals/local-inputs' / case['id']).resolve()
+            for ref in ev.input_refs(case):
+                self.assertFalse(Path(ref).is_absolute() or '..' in Path(ref).parts, ref)
+                self.assertTrue((self.ROOT / ref).resolve().is_relative_to(directory), ref)
+
+    def test_prior_assistant_turns_for_concession_cases(self):
+        by = {c['id'][:3]: c for c in self.new}
+        for key in ('d02', 'h02', 'd06'):
+            self.assertTrue(by[key]['turns'][0].get('assistant'), key)
+
+    def test_legacy_cases_still_present(self):
+        ids = {c['id'] for c in self.manifest['cases']}
+        self.assertTrue({'unsupported-demand', 'source-independence', 'incomplete-research',
+                         'founder-pushback', 'premature-validation'} <= ids)
 
 
 if __name__ == '__main__':

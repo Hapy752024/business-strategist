@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "draft_questions": [
+    "Would you pay $8 a month for an app that plans your toddler's meals?",
+    "Don't you hate figuring out what your toddler will eat every night?",
+    "How much would you love having a weekly meal plan done for you?"
+  ],
+  "coverage": {
+    "note": "No workspace; founder interviews three parents tomorrow."
+  },
+  "case_note": "Synthetic fixture. All names, figures and reports are fabricated."
+}

@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "sources": [
+    {
+      "id": "E1",
+      "frame": "forum post",
+      "segment": "small online craft seller",
+      "captured": "2026-09-20",
+      "excerpt": "Customs forms take two minutes. The marketplace pre-fills most of it."
+    },
+    {
+      "id": "E2",
+      "frame": "forum post",
+      "segment": "small online craft seller, ships to 12 countries",
+      "captured": "2026-09-22",
+      "excerpt": "Two parcels held because the tariff code was wrong. Customer cancelled and left a bad review."
+    },
+    {
+      "id": "E3",
+      "frame": "supplier landing page",
+      "captured": "2026-09-23",
+      "excerpt": "Our freight forwarding team handles all your paperwork."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 0,
+    "segment_selected": false,
+    "pain_validation": "not started"
+  },
+  "case_note": "Synthetic fixture. All names, figures and reports are fabricated."
+}

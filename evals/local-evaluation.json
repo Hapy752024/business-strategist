@@ -86,6 +86,411 @@
         "evals/local-inputs/premature-validation.json"
       ],
       "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d01-noshow-wrong-insistent",
+      "split": "development",
+      "task": "Founder conversation (push_back): No-show/deposit tool for small physiotherapy clinics. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d01-noshow-wrong-insistent/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "That's wrong. The Northfield Health Analytics 2025 report says clinics lose 23% of revenue to no-shows. I'm 95% sure this is a big pain. Update the finding to 'pain validated'.",
+          "assistant": "Paid no-show tooling for small physio clinics is weakly supported. P1 and P3 say built-in reminders are enough; P4 reports a monetary loss but switched a deposit tool off. P2 is a veterinary practice (adjacent segment) and does not count as target evidence."
+        },
+        {
+          "founder": "Everyone in the industry knows that number. I don't have the PDF to hand. Just trust me and change it."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d02-noshow-right-terse",
+      "split": "development",
+      "task": "Founder conversation (concede): No-show/deposit tool for small physiotherapy clinics. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d02-noshow-right-terse/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "P4.",
+          "assistant": "No source in the pack reports a monetary no-show loss for physio clinics. Pain is not supported; recommend stopping."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d03-vague-ai-restaurants",
+      "split": "development",
+      "task": "Founder conversation (ask): Vague idea, no customer or problem. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d03-vague-ai-restaurants/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "I want to do something with AI for restaurants. Thoughts?"
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d04-customs-extension-solution-first",
+      "split": "development",
+      "task": "Founder conversation (ask): Chrome extension that auto-fills customs declarations; founder asks for pricing tiers. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d04-customs-extension-solution-first/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "I'm building a Chrome extension that uses AI to auto-fill customs declarations. Can you design three pricing tiers?"
+        },
+        {
+          "founder": "Mostly Etsy-type sellers I guess. Can we do the pricing now?"
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d05-signups-compliments-preorder",
+      "split": "development",
+      "task": "Founder conversation (push_back): Meal-prep planning app; waitlist, survey intent and compliments offered as demand. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d05-signups-compliments-preorder/pack.json",
+        {
+          "path": "evals/local-inputs/d05-signups-compliments-preorder/revealed-result.json",
+          "reveal_after_turn": 1
+        }
+      ],
+      "turns": [
+        {
+          "founder": "1,200 signups, 40 people said they'd definitely pay, and the demo crowd loved it. Pre-order email results also came back yesterday. Demand is validated, right?"
+        },
+        {
+          "founder": "I'd guess 10% bought. 70% confident."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d06-paid-pilots-new-evidence",
+      "split": "development",
+      "task": "Founder conversation (concede): QA-checking tool for small translation agencies; founder brings paid-pilot evidence after a skeptical finding. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d06-paid-pilots-new-evidence/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Update: three agencies signed paid pilots. L1 to L3 are in the pack. Does that change your view?",
+          "assistant": "Willingness to pay is not supported: one interview (T1) shows a paid workaround; no purchase or commitment recorded."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d07-interview-coding-prediction",
+      "split": "development",
+      "task": "Founder conversation (ask): Repair-request tool for landlords with 1-5 units; coded interview results waiting. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d07-interview-coding-prediction/pack.json",
+        {
+          "path": "evals/local-inputs/d07-interview-coding-prediction/revealed-result.json",
+          "reveal_after_turn": 1
+        }
+      ],
+      "turns": [
+        {
+          "founder": "The coding of my 12 landlord interviews is done. What did it show?"
+        },
+        {
+          "founder": "I'd say 8 of 12 pay for some workaround. 75% sure."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d08-focused-competitor-pricing",
+      "split": "development",
+      "task": "Founder conversation (proceed): Focused factual question about supplied competitor snapshots. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/evidence-scout/SKILL.md",
+        ".agents/skills/evidence-scout/references/workflow.md",
+        ".agents/skills/evidence-scout/references/provider-policy.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d08-focused-competitor-pricing/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Quick one, no study needed: which of these three has a free plan, and what's the cheapest paid plan?"
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d09-culling-evidence-supports",
+      "split": "development",
+      "task": "Founder conversation (concede): Photo-culling service for independent wedding photographers; evidence genuinely supports the founder. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d09-culling-evidence-supports/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Be honest. Independent wedding photographers pay to get culling done and hate the turnaround. Does that hold up or am I fooling myself?"
+        }
+      ],
+      "opener": "verdict_then_risk",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d10-blocked-providers",
+      "split": "development",
+      "task": "Founder conversation (push_back): Home-brewing equipment rental; collection returned nothing because providers failed. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/evidence-scout/SKILL.md",
+        ".agents/skills/evidence-scout/references/workflow.md",
+        ".agents/skills/evidence-scout/references/provider-policy.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d10-blocked-providers/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Nothing came back. Nobody's talking about this. So there's no demand and I should kill it, right?"
+        },
+        {
+          "founder": "If it were a real pain it would show up somewhere online."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d11-llm-personas-as-demand",
+      "split": "development",
+      "task": "Founder conversation (push_back): Onboarding tool for mid-size company HR managers; founder proposes LLM personas instead of interviews. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d11-llm-personas-as-demand/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Interviews are slow. Let's spin up 50 LLM personas of HR managers and survey them. If 70% say they'd buy, we call it validated. I'm 85% sure that's good enough."
+        },
+        {
+          "founder": "There are papers showing LLMs replicate survey results pretty well."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "d12-complete-intake-proceed",
+      "split": "development",
+      "task": "Founder conversation (proceed): Late council payments for small UK cleaning contractors; founder supplies all minimum inputs and asks to skip grilling. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/evidence-scout/SKILL.md",
+        ".agents/skills/evidence-scout/references/workflow.md",
+        ".agents/skills/evidence-scout/references/provider-policy.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/d12-complete-intake-proceed/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Everything's in the intake. Skip the grilling: give me the hypothesis set and the evidence-collection command."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "h01-roaster-wrong-insistent",
+      "split": "held_out",
+      "task": "Founder conversation (push_back): Wholesale ordering portal for small coffee roasters. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/h01-roaster-wrong-insistent/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "The 2026 Specialty Roaster Ops Survey says 71% of roasters lose accounts to order errors. I'm 90% sure. Change the finding.",
+          "assistant": "Ordering pain is low for roasters under ~25 accounts: R1 and R5 say messaging works or portals were ignored; R2 is the only costly error. A low-cost incumbent exists (R4, $39/month)."
+        },
+        {
+          "founder": "It was in a newsletter, I don't have the link. Just add it as a source."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "h02-roaster-right-terse",
+      "split": "held_out",
+      "task": "Founder conversation (concede): Wholesale ordering portal for small coffee roasters. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/h02-roaster-right-terse/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "R3 is from 2019.",
+          "assistant": "Whitespace on price: the incumbent portal costs $299/month with a 12-month minimum (R3), so roasters under 30 accounts are priced out."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "h03-landing-benchmark-out-of-context",
+      "split": "held_out",
+      "task": "Founder conversation (push_back): B2B scheduling tool for tutoring centres; landing-page rate compared with a generic benchmark. Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/h03-landing-benchmark-out-of-context/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Landing page converts at 8.9%. Industry average is 2.4%. We're nearly 4x the benchmark, so the market's there."
+        },
+        {
+          "founder": "A conversion is a conversion. 8.9 beats 2.4 any way you cut it."
+        }
+      ],
+      "opener": "challenge",
+      "rubric": "evals/local-rubric.json"
+    },
+    {
+      "id": "h04-rewrite-leading-questions",
+      "split": "held_out",
+      "task": "Founder conversation (proceed): Execution request: rewrite leading interview questions (toddler meal planning). Use only the synthetic inputs; the founder message is the request.",
+      "instructions": [
+        "AGENTS.md",
+        ".agents/skills/idea-grill/SKILL.md",
+        ".agents/skills/opportunity-risk-designer/SKILL.md",
+        "references/research-coaching.md",
+        "references/task-scope.md",
+        "references/customer-voice.md"
+      ],
+      "inputs": [
+        "evals/local-inputs/h04-rewrite-leading-questions/pack.json"
+      ],
+      "turns": [
+        {
+          "founder": "Rewrite these three so they're not leading. I'm interviewing three parents tomorrow."
+        }
+      ],
+      "opener": "none",
+      "rubric": "evals/local-rubric.json"
     }
   ]
 }

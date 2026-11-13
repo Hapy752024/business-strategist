@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "provider_status": [
+    {
+      "provider": "reddit",
+      "status": "blocked",
+      "detail": "HTTP 403"
+    },
+    {
+      "provider": "brave_search",
+      "status": "billing_required",
+      "detail": "HTTP 402"
+    },
+    {
+      "provider": "youtube",
+      "status": "missing_credentials"
+    },
+    {
+      "provider": "serper_search",
+      "status": "ok",
+      "detail": "4 results, all retail store listings, 0 customer posts"
+    }
+  ],
+  "sources": [],
+  "coverage": {
+    "interviews_reviewed": 0,
+    "planned_queries": 18,
+    "queries_run": 5
+  },
+  "case_note": "Synthetic fixture. All names, figures and reports are fabricated."
+}
