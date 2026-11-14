@@ -2,17 +2,6 @@
 
 Checkable hygiene rules for German/English sites. Rules are checks, not ranking promises: none of them claims a ranking, traffic or citation uplift. Evidence classes: **D** deterministic repo check; **G** search-engine or browser-vendor guidance; **O** observational or secondary study (state its limits); **U** unverified.
 
-## Contents
-- [Hreflang and locale variants](#hreflang-and-locale-variants)
-- [Content drift](#content-drift)
-- [Programmatic pages](#programmatic-pages)
-- [Schema as hygiene](#schema-as-hygiene)
-- [llms.txt and agent access](#llmstxt-and-agent-access)
-- [Earned media and AI citations](#earned-media-and-ai-citations)
-- [Search-visibility improvement decisions](#search-visibility-improvement-decisions)
-- [Linkable assets: statistics, calculators and checklists](#linkable-assets-statistics-calculators-and-checklists)
-- [Sources, attribution and licenses](#sources-attribution-and-licenses)
-
 ## Hreflang and locale variants
 
 | Rule | What to check | How | Evidence |

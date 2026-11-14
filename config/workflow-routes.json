@@ -610,6 +610,18 @@
       "mode": "tournament"
     },
     {
+      "id": "differentiation-hypothesis-tournament",
+      "match": [
+        "differentiation tournament",
+        "differentiation hypotheses",
+        "differentiation white space",
+        "differentiation whitespace"
+      ],
+      "skill": "challenge-review",
+      "forbidden": [],
+      "mode": "differentiation"
+    },
+    {
       "id": "case-insights",
       "match": [
         "consolidate case insights",

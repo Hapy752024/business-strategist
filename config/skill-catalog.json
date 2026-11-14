@@ -1475,7 +1475,8 @@
       "intent": [
         "run multi-role startup challenge",
         "generate and judge strategic drafts",
-        "challenge service offer from customer perspective"
+        "challenge service offer from customer perspective",
+        "find differentiation white space from reviewed customer needs"
       ],
       "excludes": [],
       "prerequisites": [
@@ -1484,7 +1485,8 @@
       "artifacts": [
         "challenge decision",
         "ranked drafts",
-        "customer perspective review"
+        "customer perspective review",
+        "differentiation hypotheses"
       ],
       "side_effect": "research",
       "cost": "high",
@@ -1549,6 +1551,26 @@
           "required_references": [
             "references/customer-voice.md",
             ".agents/skills/challenge-review/references/customer-perspective.md"
+          ],
+          "output_owner": "challenge-review"
+        },
+        "differentiation": {
+          "inputs": [
+            "reviewed customer-needs synthesis and verified Lane A competitors"
+          ],
+          "excludes": [],
+          "prerequisites": [
+            "reviewed VOC synthesis with U needs and a verified competitive landscape"
+          ],
+          "artifacts": [
+            "differentiation hypotheses"
+          ],
+          "side_effect": "research",
+          "cost": "high",
+          "required_references": [
+            "references/differentiation-needs.md",
+            "references/differentiation-lookup.md",
+            ".agents/skills/challenge-review/references/differentiation.md"
           ],
           "output_owner": "challenge-review"
         }

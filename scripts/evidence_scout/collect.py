@@ -5199,7 +5199,7 @@ def main() -> int:
         "days": args.days,
         "geo": args.geo,
         "language": args.language,
-        "providers_requested": selected_providers(args.providers),
+        "providers_requested": requested_providers,
         "provider_routing": routing or None,
         "record_count": len(relevant_records),
         "irrelevant_count": len(irrelevant_records),

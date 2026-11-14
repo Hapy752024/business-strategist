@@ -12,10 +12,7 @@ Generate-and-judge protocol for consequential, under-determined deliverables: se
 - The user asks to "explore options", "give me alternatives", or a first draft feels like it locked in assumptions too early.
 
 Do NOT use when:
-
-- A plan already exists and needs challenge → panel mode (route `startup-challenge-panel`).
-- The deliverable is well-scoped and one draft with a quality checklist suffices → `marketing` (strategy or social mode), `positioning-gtm`.
-- Evidence about the customer/problem is still missing → run `evidence-scout` (incl. interview-kit mode) first; a tournament over ungrounded drafts produces polished guesses.
+- Route per the `challenge-review` SKILL.md table: plan challenge to panel mode, differentiation to `differentiation-hypothesis-tournament`, missing customer evidence to `evidence-scout` first.
 
 Multi-agent cost must be proportional to decision value. Four drafting agents plus a judge is 5+ subagent runs — spend that on a pricing structure or GTM motion, not on a newsletter subject line.
 

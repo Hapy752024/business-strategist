@@ -119,31 +119,6 @@ For a quick answer, produce:
 - Biggest risk.
 - Next action this week.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The test answers one riskiest assumption, not every possible question.
-- The target customer can be recruited this week.
-- SaaS pilots have a buyer, champion, users, data owner, and conversion gate.
-- Fintech/insurtech tests minimize regulated activity and sensitive data.
-- Synthetic/anonymized/read-only data is preferred before live production data.
-- Success metrics include behavior and business outcome, not only opinions.
-- Stop conditions are explicit.
-- The plan does not hide a custom services project inside a pretend SaaS pilot.
-- Legal/compliance uncertainty is flagged without pretending to give legal advice.
-- The next 7 days are executable without building a full product.
-
-## Suggested First Question
-
-If needed, ask:
-
-`Will the test touch real customer financial/insurance data, money movement, eligibility, underwriting, claims, or advice, and in which jurisdiction?`
-
-## Sources
-
-Source for artifact distinctions (POCs test feasibility, prototypes experience, pilots realistic stakeholder use): https://www.simonoregan.com/essays/poc-prototype-mvp-pilot. Paid pilots with clear goals keep conversion momentum so legal and security work is not discovered after the pilot: https://www.heavybit.com/library/article/saas-poc-paid-pilot-program.
-
 ## Evidence Log Template
 
 | Date | Participant / Account | Segment | Assumption Tested | Test Type | Observed Behavior | Metric | Quote / Artifact | Risk Signal | Decision |

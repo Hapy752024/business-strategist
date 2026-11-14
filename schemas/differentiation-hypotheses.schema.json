@@ -1,0 +1,417 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Differentiation hypothesis tournament output",
+  "description": "Hypotheses only. Cannot be cited as validated positioning and never advances a stage gate.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "basis",
+    "decision_question",
+    "voc_synthesis_sha256",
+    "whitespace_matrix",
+    "mandates",
+    "hypotheses"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "basis": {
+      "const": "hypothesis"
+    },
+    "decision_question": {
+      "type": "string",
+      "minLength": 1
+    },
+    "voc_synthesis_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "whitespace_matrix": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mandates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "mandate",
+          "outcome"
+        ],
+        "properties": {
+          "mandate": {
+            "enum": [
+              "economic",
+              "risk_and_blame",
+              "effort_and_handoffs",
+              "access_and_nonconsumption",
+              "contrarian_incumbent_conflict"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "hypotheses",
+              "none_in_family"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "mandate",
+          "statement",
+          "u_ids",
+          "felt_form",
+          "mechanism",
+          "structural_advantage",
+          "incumbent_conflict",
+          "riskiest_assumption",
+          "judge",
+          "status",
+          "evidence_strength",
+          "next_test",
+          "target_group",
+          "serves_modes",
+          "excludes_modes",
+          "sufficiency"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mandate": {
+            "enum": [
+              "economic",
+              "risk_and_blame",
+              "effort_and_handoffs",
+              "access_and_nonconsumption",
+              "contrarian_incumbent_conflict"
+            ]
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "u_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^U[0-9]+$"
+            }
+          },
+          "need_family": {
+            "enum": [
+              "economic",
+              "risk_and_anxiety",
+              "time_and_effort",
+              "capability_and_access",
+              "personal_and_social"
+            ]
+          },
+          "felt_form": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "structural_advantage": {
+            "type": "string"
+          },
+          "incumbent_conflict": {
+            "enum": [
+              "cannibalise",
+              "commission_cut",
+              "system_rebuild",
+              "none",
+              "unknown"
+            ]
+          },
+          "riskiest_assumption": {
+            "type": "string"
+          },
+          "judge": {
+            "type": "object",
+            "required": [
+              "scores",
+              "fatal_flaw",
+              "rationale"
+            ],
+            "properties": {
+              "scores": {
+                "type": "object",
+                "required": [
+                  "evidence_grounding",
+                  "sequencing_compliance",
+                  "customer_trust_compliance",
+                  "constraint_fit",
+                  "testability",
+                  "need_fit_felt_now",
+                  "incumbent_conflict"
+                ],
+                "properties": {
+                  "evidence_grounding": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "sequencing_compliance": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "customer_trust_compliance": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "constraint_fit": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "testability": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "need_fit_felt_now": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "incumbent_conflict": {
+                    "type": "object",
+                    "required": [
+                      "score",
+                      "citation"
+                    ],
+                    "properties": {
+                      "score": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "citation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              },
+              "fatal_flaw": {
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "status": {
+            "enum": [
+              "rejected",
+              "survives_on_evidence",
+              "investigate"
+            ]
+          },
+          "evidence_strength": {
+            "enum": [
+              "none",
+              "opinion",
+              "behavior",
+              "money"
+            ]
+          },
+          "rejection_reason": {
+            "type": "string"
+          },
+          "next_test": {
+            "type": "string"
+          },
+          "falsification": {
+            "type": "object",
+            "required": [
+              "claim_ids",
+              "verdict"
+            ],
+            "properties": {
+              "claim_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "verdict": {
+                "enum": [
+                  "survived",
+                  "weakened",
+                  "falsified",
+                  "inconclusive"
+                ]
+              }
+            }
+          },
+          "target_group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "serves_modes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "self_directed",
+                "validator",
+                "delegator",
+                "disengaged"
+              ]
+            }
+          },
+          "excludes_modes": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "self_directed",
+                "validator",
+                "delegator",
+                "disengaged"
+              ]
+            }
+          },
+          "separate_paths": {
+            "type": "string"
+          },
+          "sufficiency": {
+            "type": "object",
+            "required": [
+              "required_customers",
+              "reachable_customers",
+              "status",
+              "basis"
+            ],
+            "properties": {
+              "required_customers": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "reachable_customers": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "status": {
+                "enum": [
+                  "enough",
+                  "not_enough",
+                  "unknown"
+                ]
+              },
+              "basis": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

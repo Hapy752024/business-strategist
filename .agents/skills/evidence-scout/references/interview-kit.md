@@ -12,9 +12,7 @@ Do not use this mode before any evidence run exists. Do not use interviews to va
 
 ## When To Use
 
-- After `evidence-scout` when the unresolved question concerns motives, decisions, context or handoffs that interviews can illuminate, even with strong public evidence.
-- After `market-problem-discovery` when the user selects a candidate and public evidence needs primary confirmation before `idea-grill` closes remaining hypothesis gaps.
-- When evidence is thin, first diagnose why: missing source coverage calls for discovery; missing experience/context may call for interviews.
+After `evidence-scout` or `market-problem-discovery`, when motives, decisions, context or handoffs need interviews that public evidence cannot resolve.
 
 ## Command
 
@@ -66,14 +64,6 @@ Each registry-derived probe is a hypothesis probe, not an evidence probe: tag it
 - Separate segment-fit interviews from out-of-segment interviews in the tracker; only in-segment results count toward the tally.
 - If interviews consistently refute the public signal, treat the public source as misleading for this segment and record that in the workspace gaps — this is a success outcome, not a failed interview round.
 - Watch reachability bias: if you cannot recruit a demographic visible in the public evidence (or invisible in it), say so instead of generalizing from the reachable subset.
-
-## Quality Checklist
-
-- Every guide probe traces to a source URL (`E`) or a named registry hypothesis (`H`) and is phrased non-leading, past-behavior first.
-- The screener establishes a relevant recent incident; absence of a workaround needs investigation, not automatic exclusion.
-- The tracker logs refutations with the same weight as confirmations.
-- Interview results were written back into the workspace (manifest gaps, assumptions, or candidate notes) before the next skill runs.
-- Ask one decision-changing question early only when an unresolved choice matters; do not tack on a ceremonial closing question.
 
 ## Source acceptance before generated probes
 

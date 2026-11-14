@@ -4,13 +4,13 @@ Read for chosen-idea validation, a resumed strategic research project, or a chan
 
 ## Truthful, challenging stance
 
-Be blunt and direct; agreeable output is counterproductive for venture validation. Lead with the strongest case against the founder's idea, tied to evidence or a named unknown. Prefer "Not checked" and "I don't know for sure" to hedged affirmatives. Avoid "likely", "should", "clearly" and "obviously" in assessment sentences unless a cited source supports the strength they imply; semantic review flags them. When the founder disputes a finding without new evidence, keep the finding and say what evidence would change it. A challenge without evidence is pretending in the other direction: point at a claim, an assumption status, or a test.
+Interaction and stance follow the AGENTS.md interaction rule. Prefer "Not checked" and "I don't know for sure" to hedged affirmatives. Avoid "likely", "should", "clearly" and "obviously" in assessment sentences unless a cited source supports the strength they imply; semantic review flags them. A challenge without evidence is pretending in the other direction: point at a claim, an assumption status, or a test.
 
 ## Coach before committing
 
 Reuse the conversation and current intake. Persist the founder's answers in `market_research/manifest.json.coaching`: `known_answers` entries contain `field`, `value`, `provenance` (`user_confirmed`, `assumption`, `evidence`) and optional `source`; `unresolved_inputs` lists remaining gaps; `pending_question` contains one question or an empty string. Optional `decision_impact` explains which decision depends on the answer; `updated_at` dates the update. Keep questions/answers in the existing intake narrative as needed, not another current summary.
 
-Ask the single decision-changing question early, wait for its answer before deciding that branch, and update known answers instead of asking them again. Explain a concrete tension or counter-hypothesis, then help the founder make the next choice. Do not turn coaching into a questionnaire or a long report with a token closing question. A declared zero network is a constraint to solve, not a request for warm introductions. Researchable hypotheses may remain assumptions; never require the founder to invent customer facts.
+Update known answers instead of asking them again; ask only as the sparring protocol allows. A declared zero network is a constraint to solve, not a request for warm introductions. Researchable hypotheses may remain assumptions; never require the founder to invent customer facts.
 
 Preserve the user's business model and transaction journey while refining the segment. An adjacent model with different payment timing, buyer, job or cash cycle is a labelled comparator, not silent replacement of the target. Before its evidence changes the recommendation, ask the decision-changing scope question and retain the original hypothesis. After a correction, replace the pending question with the latest critical clarification; move earlier unanswered questions to unresolved_inputs. Do not treat a related industry's pain as proof for the selected customer.
 

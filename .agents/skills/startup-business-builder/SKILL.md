@@ -38,3 +38,5 @@ For interview recruitment or strategic acquisition planning, apply repo-root `re
 
 Also read when the stage needs it:
 - repo-root `references/strategic-positioning.md`
+
+Interaction follows `.agents/skills/idea-grill/references/sparring-protocol.md`.

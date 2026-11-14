@@ -20,6 +20,7 @@ reviewed-ledger outputs that publication_claims.py enforces, and they never make
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -63,6 +64,10 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _normalized_search(query: str) -> str:
+    return " ".join(query.casefold().split())
+
+
 def validate_verdicts(data: Any, ledger: dict[str, dict[str, Any]], exported: set[str], *,
                       source_name: str = "the reviewed ledger", draft: bool = False) -> list[str]:
     """Return all problems with an untrusted verdict file; empty means accepted."""
@@ -77,6 +82,7 @@ def validate_verdicts(data: Any, ledger: dict[str, dict[str, Any]], exported: se
     if errors:
         return errors
     seen: set[str] = set()
+    usage = Counter(query for item in data["verdicts"] for query in {_normalized_search(q) for q in item["searches_run"]})
     for item in data["verdicts"]:
         cid = item["claim_id"]
         if cid in seen:
@@ -94,6 +100,12 @@ def validate_verdicts(data: Any, ledger: dict[str, dict[str, Any]], exported: se
         if proposed is not None and not unset and _rank(proposed) > _rank(current):
             errors.append(f"{cid}: verdict tries to upgrade confidence {current} -> {proposed}; falsification never upgrades")
         if item["verdict"] == "survived":
+            queries = [_normalized_search(q) for q in item["searches_run"]]
+            if len(set(queries)) < len(queries):
+                errors.append(f"{cid}: survived verdict repeats a search; each search must be distinct")
+            shared = sorted(q for q in set(queries) if usage[q] > 1)
+            if shared:
+                errors.append(f"{cid}: survived verdict shares a search with another claim; run claim-specific searches: {'; '.join(shared)}")
             match = SURVIVED_PHRASE.search(item["rationale"])
             if not match:
                 errors.append(f"{cid}: survived rationale must state 'no disconfirming evidence found within N searches', not confirmation")
@@ -207,7 +219,7 @@ def _apply(rows: list[dict[str, Any]], ledger: Path, verdicts: Path, out_dir: Pa
             publishable.append(row)
         entries.append({
             "claim_id": cid, "claim": row.get("claim", ""), "verdict": kind, "evidence": item["evidence"],
-            "searches_run": item["searches_run"], "rationale": item["rationale"],
+            "searches_run": item["searches_run"], "pages_opened": item.get("pages_opened", []), "rationale": item["rationale"],
             "falsification_checked_at": checked_at, "action": action,
             "confidence_before": before, "confidence_after": after,
         })

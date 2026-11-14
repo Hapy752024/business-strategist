@@ -173,5 +173,12 @@ class HydrateTests(unittest.TestCase):
         self.assertEqual(summary["status"], "not_applicable")
 
 
+
+class HydrateProviderBookkeepingTests(unittest.TestCase):
+    def test_hydrate_is_recorded_as_requested_so_completion_check_can_match(self) -> None:
+        source = (Path(__file__).resolve().parents[2] / "scripts/evidence_scout/collect.py").read_text(encoding="utf-8")
+        self.assertIn('"providers_requested": requested_providers,', source)
+
+
 if __name__ == "__main__":
     unittest.main()

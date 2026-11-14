@@ -1,0 +1,41 @@
+{
+  "sources": [
+    {
+      "id": "R1",
+      "frame": "customer interview",
+      "segment": "roaster, 18 café accounts",
+      "captured": "2026-10-12",
+      "excerpt": "Cafés message or email me orders. It's fine at this size."
+    },
+    {
+      "id": "R2",
+      "frame": "customer interview",
+      "segment": "roaster, 25 café accounts",
+      "captured": "2026-10-14",
+      "excerpt": "Lost one café after shipping the wrong grind twice from chat orders."
+    },
+    {
+      "id": "R3",
+      "frame": "competitor pricing page",
+      "captured": "2019-05-01",
+      "excerpt": "Portal: $299/month, 12-month minimum."
+    },
+    {
+      "id": "R4",
+      "frame": "competitor pricing page",
+      "captured": "2026-10-15",
+      "excerpt": "Portal: $39/month, cancel anytime."
+    },
+    {
+      "id": "R5",
+      "frame": "customer interview",
+      "segment": "roaster, 12 café accounts",
+      "captured": "2026-10-16",
+      "excerpt": "I tried a portal; my cafés kept messaging anyway."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 3,
+    "pricing_test": "not performed"
+  }
+}

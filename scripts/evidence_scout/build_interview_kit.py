@@ -8,6 +8,7 @@ This script converts accepted firsthand customer records into artifacts under
   - interview-screener.md  — who to recruit, where, and disqualifiers
   - interview-guide.md     — non-leading probe questions traced to evidence
   - interview-tracker.md   — confirmation/refutation log per evidence item
+  - outcome-rating-survey.md — importance/satisfaction instrument (only with --voc-synthesis)
 
 Usage:
   python3 scripts/evidence_scout/build_interview_kit.py --run-dir <run path> [--limit 8]
@@ -33,6 +34,7 @@ from typing import Any
 
 from build_claim_ledger import stable_id
 from reviewed_voice import review_voice, reviewed_view
+from validate_customer_voc_synthesis import MIN_OPPORTUNITY_SAMPLE, load_reviewed_needs
 
 SOURCE_LABELS = {
     "reddit": "Reddit threads/comments",
@@ -331,6 +333,55 @@ def write_tracker(out_dir: Path, items: list[dict[str, Any]], limits: str, respo
 from workspace import prepare_research_output, cases
 
 
+def write_outcome_survey(out_dir: Path, needs: list[dict[str, Any]], topic: str, segment: str) -> Path:
+    path = out_dir / "outcome-rating-survey.md"
+    rows = [f"| {need['id']} | {' '.join(str(need['outcome']).split())} | | |" for need in needs]
+    lines = [
+        "# Outcome Rating Survey",
+        "",
+        f"- Topic: {topic}",
+        f"- Segment under test: {segment}",
+        "",
+        "## Recruitment",
+        "",
+        "Recruit respondents without payment: no cash, vouchers, gifts or panels unless the founder changes this. Follow `references/interview-recruitment.md`. Screen for the target segment and a recent experience of the job; unpaid signups are not automatically valid respondents.",
+        "",
+        "## Instrument",
+        "",
+        "Show each outcome without naming any solution. Ask two questions on a 5-point scale.",
+        "",
+        "1. Importance: how important is this outcome to you when you do this job? (1 not at all, 2 slightly, 3 moderately, 4 very, 5 extremely)",
+        "2. Satisfaction: how satisfied are you with how you achieve this outcome today? (1 not at all, 2 slightly, 3 moderately, 4 very, 5 extremely)",
+        "",
+        "| Need | Outcome | Importance 1-5 | Satisfaction 1-5 |",
+        "|---|---|---|---|",
+        *rows,
+        "",
+        "## Grouping Questions",
+        "",
+        "Decision mode, for this situation: which is closest to how you want to decide?",
+        "",
+        "- I research and decide myself (self_directed)",
+        "- I decide after someone knowledgeable confirms it (validator)",
+        "- Someone I trust decides for me (delegator)",
+        "- I avoid dealing with it (disengaged)",
+        "",
+        "Priorities: which are your top three outcomes from the list above?",
+        "",
+        "## Scoring",
+        "",
+        "- Form groups from the decision mode and priorities, then score each group separately. A whole-sample score can hide opposing groups.",
+        "- importance = share of respondents answering very or extremely important, multiplied by 10.",
+        "- satisfaction = share of respondents answering very or extremely satisfied, multiplied by 10.",
+        "- opportunity = importance + max(importance - satisfaction, 0).",
+        f"- Record `opportunity` only with at least {MIN_OPPORTUNITY_SAMPLE} screened respondents per group. Below that, record the ratings without a score.",
+        "- Store the result on the need as `importance_satisfaction_by_group` with `group`, `source`, `n`, `importance`, `satisfaction` and `sample_ref` (the responses file). Keep each group's share of respondents: it feeds the sufficiency estimate.",
+        "- A score of 10 or above is a conventional marker of an underserved outcome. It is not proof of willingness to pay.",
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build interview screener, guide, and tracker from an evidence run.")
     parser.add_argument("--run-dir", required=True, help="Evidence run directory (or market-discovery run root).")
@@ -338,6 +389,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=8, help="Maximum evidence items to trace into the guide.")
     parser.add_argument("--topic", default="", help="Override topic label (otherwise read from summary.json).")
     parser.add_argument("--segment", default="", help="Override segment label (otherwise read from summary.json).")
+    parser.add_argument("--voc-synthesis", type=Path, default=None, help="Reviewed customer-voc-synthesis.json; adds the outcome rating survey.")
     parser.add_argument("--source-review", help="Review JSON path (default: <run>/source-review.json), bound to evidence SHA256 and target segment.")
     parser.add_argument("--responders", type=Path, default=None,
                         help="responders.json from a smoke-test kit; rows are added to the tracker as unresolved.")
@@ -405,12 +457,20 @@ def main() -> int:
         import uuid
         out_dir = run_dir / ("interview-" + uuid.uuid4().hex)
     responder_intake_table(args.responders)  # Validate before creating any output.
-    inputs = [p for p in (evidence_path, review_path, summary_path, args.responders) if p is not None and p.is_file()]
+    needs: list[dict[str, Any]] = []
+    if args.voc_synthesis is not None:
+        try:
+            _, needs = load_reviewed_needs(args.voc_synthesis.expanduser().absolute())
+        except ValueError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+    inputs = [p for p in (evidence_path, review_path, summary_path, args.responders, args.voc_synthesis) if p is not None and p.is_file()]
     prepare_research_output(out_dir, input_paths=inputs, source_bindings_file=args.source_bindings)
     out_dir.mkdir(parents=True, exist_ok=True)
     write_screener(out_dir, accepted, topic, segment, limits)
     write_guide(out_dir, items, topic, segment, limits)
     write_tracker(out_dir, items, limits, args.responders)
+    survey_path = write_outcome_survey(out_dir, needs, topic, segment) if needs else None
     selected_ids = {record["evidence_id"] for record in items}
     selection = {
         "requested_limit": args.limit, "selected_count": len(items),
@@ -435,6 +495,7 @@ def main() -> int:
                     "screener": str(out_dir / "interview-screener.md"),
                     "guide": str(out_dir / "interview-guide.md"),
                     "tracker": str(out_dir / "interview-tracker.md"),
+                    **({"outcome_survey": str(survey_path)} if survey_path else {}),
                 },
             },
             indent=2,

@@ -24,11 +24,12 @@ Case-insights handoff and research-approach rules: [workflow](references/workflo
 ## Workflow
 
 1. Read `references/workflow.md`, repo-root `references/customer-voice.md` and repo-root `references/research-execution.md` completely. Always run topic-led discovery; add entity feedback when alternatives are verified, without requiring a preselected segment.
-2. Infer discovery mode when explicit; otherwise ask the one routing question before collecting.
+2. Infer discovery mode when explicit; otherwise ask the one routing question before collecting; interaction follows `.agents/skills/idea-grill/references/sparring-protocol.md`.
 3. Create a durable discovery run, validate source routes, and collect public evidence before proposing candidates.
 4. Write source-linked outcome shortfalls, competing explanations and next tests in the existing report; distinguish candidate underserved needs, adequate service and insufficient evidence.
 5. For a candidate with venture-scale relevance, optionally assess funding activity under repo-root `references/vc-investment-signals.md`; it is not customer evidence.
-6. Stop for the user's choice (sequence step 2); do not automatically convert a discovery candidate into a startup thesis.
+6. When reviewed needs and verified Lane A competitors exist, build the needs matrix with `build_whitespace_matrix.py --voc-synthesis` and offer the optional `differentiation-hypothesis-tournament` route (`references/workflow.md`).
+7. Stop for the user's choice (sequence step 2); do not automatically convert a discovery candidate into a startup thesis.
 
 ## Output
 

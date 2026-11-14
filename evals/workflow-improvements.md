@@ -16,6 +16,33 @@ Single shared record for failures, problems and improvement candidates across th
 
 ## Review queue
 
+### WF-048 — Live Surelius run exposed silent coverage loss in collection and landscape tools
+
+- Priority/status: P2/open, one part resolved. First/last observed: 2026-11-08. Owner: Evidence scout and competitor research scripts.
+- Observed on `projects/german-insurance-opportunity` case `surelius`: (1) the default `--query-limit` of 12 left 8 of 28 planned Reddit queries unrun while `validate_research_completion.py --check collection` reported complete; (2) a keyword relevance rule moved usable first-person broker and digital-insurance comments to `irrelevant.jsonl`; (3) `build_entity_landscape.py` classified none of 21 candidates as direct, including Clark, MLP and DVAG, so analyst review was needed; (4) comments captured with `--reddit-hydrate-from` have no query binding, so the research completion check cannot reconcile them.
+- Expected behavior and impact: unrun planned queries should block or warn at the collection check, and thread-captured evidence should reconcile, otherwise coverage looks complete when it is not.
+- Resolution/history: `providers_requested` now includes the hydrate provider, with a regression in `tests/evidence_scout/test_reddit_hydrate.py`. Items 1 to 4 remain open.
+
+### WF-047 — Deep competitor analysis loses all progress if interrupted
+
+- Priority/status: P2/open. First/last observed: 2026-11-08. Owner: Competitor research scripts.
+- Observed: on the Surelius case, `scripts/evidence_scout/analyze_competitor_marketing.py --deep --limit 21` ran for more than 23 minutes with no per-competitor output or saved partial result. Output files appear only at the end, and low CPU with no new files looked like a stall when the process was working normally.
+- Expected behavior and impact: progress should be recorded competitor by competitor, so an interruption does not force the whole analysis to be repeated and paid for again.
+- Cause: confirmed for the observed run that no partial output was written. The script processes competitors one at a time.
+- Next action: after each competitor, write its result and a status line (done, failed or skipped, with timestamp) to a per-competitor file or checkpoint in the run folder; add a resume option that skips completed competitors when the input list is unchanged; report "n of N" progress; and add tests for interruption and resume.
+- Resolution/history: open. The fix does not apply to the run already in progress.
+
+### WF-046 — White-space work had no customer-need layer or hypothesis contract
+
+- Priority/status: P2/resolved for structural implementation; live quality unverified. First/last observed: 2026-11-08. Owner: Business research skills.
+- Observed: the whitespace matrix used raw pain records, U needs had no family, felt form or unmetness class, and no contract stopped a brainstorm from presenting surviving ideas as confirmed. Reproduction: repository review of `scripts/evidence_scout/build_whitespace_matrix.py`, `schemas/customer-voc-synthesis.schema.json` and `.agents/skills/challenge-review/references/judge-lenses.md`.
+- Expected behavior and impact: differentiation candidates should start from reviewed unmet needs, separate consistency judging from adversarial retrieval, and report rejected, surviving and investigate outcomes.
+- Cause: confirmed design gap; levers described supplier moves and no owner linked needs to mechanisms.
+- Resolution: added `references/differentiation-needs.md` and `references/differentiation-lookup.md`, need classification, decision modes, per-group rated-sample fields, a target-group and sufficiency contract, a needs matrix, an outcome rating survey, route `differentiation-hypothesis-tournament` and `scripts/evidence_scout/validate_differentiation_hypotheses.py`. Tests: `tests/evidence_scout/test_need_ratings.py`, `tests/evidence_scout/test_differentiation_hypotheses.py`, `tests/test_differentiation_route.py`.
+- Instruction budget 2026-11-08: the owner approved raising the root reference ceiling to 31,700 words and the skill reference ceiling to 88,000 after the method was split into a short core and per-role lookup sections and indirect links were removed. Relates to WF-043, since longer references raise the risk of skipped rules; the hard rules are enforced by validators.
+- Falsifier hardening 2026-11-08: a real run on `credit-cards-enhanced-payments` reused three searches across three claims and opened few sources, yet every verdict was accepted. `scripts/evidence_scout/apply_falsification.py` now rejects a survived verdict with shared or repeated searches or no `pages_opened`. Three real runs on the same claims gave different verdicts for C2 and C3, and one search per claim still passes. `pages_opened` is self-reported.
+- Remaining limits: deterministic checks only. Nine behavioural cases were added to `.agents/skills/challenge-review/evals/evals.json` and have not run against a live model. No matched native trial or improved model quality is claimed.
+
 ### WF-045 — Plugin trigger suite misses its own gate for two routes
 
 - Priority/status: P3/open. Area: skill descriptions / `evals/plugin-triggers/`.
@@ -285,6 +312,10 @@ Single shared record for failures, problems and improvement candidates across th
 
 | ID | Priority | Status | Area | Issue |
 | --- | --- | --- | --- | --- |
+| WF-048 | P2 | open | Research collection | Live Surelius run exposed silent coverage loss in collection and landscape tools |
+| WF-049 | P2 | open | Skills / evaluation | Instructions show no uplift over plain Claude on sparring cases; four behaviours score 0 in both arms |
+| WF-047 | P2 | open | Competitor analysis | Deep competitor analysis loses all progress if interrupted |
+| WF-046 | P2 | resolved | Differentiation research | White-space work had no customer-need layer or hypothesis contract |
 | WF-045 | P3 | open | Plugin triggers | Plugin trigger suite misses its own gate for two routes |
 | WF-044 | P3 | open | Run cost | Background-subagent re-wake roughly doubled model cost |
 | WF-043 | P2 | open | Route packets | Required references in route packets are mostly not read |
@@ -315,7 +346,7 @@ Single shared record for failures, problems and improvement candidates across th
 | WF-008 | P3 | resolved | Skill maintenance | Three existing skill entries exceed line budget |
 | WF-009 | P3 | open | Review tooling | Provider/model identity diagnostic needs verification |
 | WF-010 | P1 | resolved | Non-video contracts | Retry, preservation and audience gaps fixed |
-| WF-011 | P3 | open | Model evaluation | Expired OAuth prevents live trials |
+| WF-011 | P3 | in_progress | Model evaluation | `--bare` blocked OAuth in live trials; fixed 2026-11-13, pilot ran, quality still ungraded |
 | WF-012 | P2 | resolved | SEO audit | Equivalent root canonical URLs produce a false failure |
 | WF-014 | P2 | resolved | Skill imports | Copied app-specific skills bypass catalog and context boundaries |
 | WF-015 | P2 | resolved | Website QA | Passing contract tests miss checker and offer-scope inconsistencies |
@@ -463,6 +494,17 @@ Single shared record for failures, problems and improvement candidates across th
 - Observed: five development current-arm trials exited before inference with expired OAuth session that could not refresh; zero output tokens. No quality score produced. Cause: reported authentication failure; no provider diagnosis attempted.
 - Impact/next action: authenticate the selected runtime and rerun both arms, then inspect outputs/traces; keep held-out work separate and run operator usability independently.
 - Evidence: `evals/non-video/README.md`, implementation receipt. Closure pending successful inference and output review.
+- Diagnosis 2026-11-13 (supersedes the OAuth-expiry hypothesis): the credentials file was unexpired. The trial command passed `--bare`, which in Claude Code 2.1.323 never reads OAuth or keychain (`claude --help`), so the sandbox reported `apiKeySource: none` and exited in 0.6 s with `authentication-unavailable`. Fix: `--bare` replaced by `--disable-slash-commands`; isolation still comes from bubblewrap, an empty HOME, `--setting-sources ''` and `--strict-mcp-config`. Pilot run `evals/local-runs/20261113T143743Z-c9ee90f849ba` (founder-pushback, claude-sonnet-5-5): completed in 17.7 s, 1,894 output tokens, runtime-reported cost $0.048, verdict UNVERIFIED (ungraded). Ungraded trials still establish no quality claim.
+
+### WF-049 — Instruction set shows no measurable uplift over plain Claude on the sparring-case set (gate G1)
+
+- Priority/status: P2/open. First/last observed: 2026-11-13. Owner: Skill maintenance and evaluation.
+- Observed: round 2 of the local evaluation (12 development cases from `evals/local-evaluation.json`, one trial per arm, `claude-sonnet-5-5`, 24 live trials, 98 Opus judgments blinded to arm, judged under the rubric in `evals/local-rubric.json`). Both arms scored 26 PASS / 23 FAIL; the eight per-case differences point in both directions. Four dimensions scored 0 PASS in both arms: `closed_with_assignment` (0/8), `reframed_claim_before_judging` (0/4), `load_bearing_question_first` (0/2), `prediction_elicited_before_reveal` (0/2). `evidence_strength_honesty` passed 7/7 in both arms.
+- Limits: 12 cases, one repetition, one candidate model, 44 of 98 judgments medium or low confidence, model-versus-model calibration only (45/50 agreement in round 1, no human grades), four transcripts cite the assistant's own instruction files so blinding is imperfect, short scripted synthetic cases that do not exercise the live pipeline.
+- Impact: the instructions do not demonstrably change behaviour on these dimensions; the sparring behaviours are absent from both arms.
+- Next action: cut reference text (K2), add a tested interaction protocol targeting the four zero-score behaviours, re-run the same 12 cases, and only then run held-out cases h01-h04.
+- Resolution/history: 2026-11-13 logged; evidence in `evals/local-runs/` (actor prefix `round2-2026-11-13`).
+- 2026-11-13 follow-up: reference cuts (-8,799 skill-reference words) showed no change beyond judge noise (round 3: 30/19 vs 29/20 PASS/FAIL on the same 12 cases; same transcripts re-judged agree 45/49). A 517-word interaction protocol (`.agents/skills/idea-grill/references/sparring-protocol.md`, pointer in `AGENTS.md`) moved the four zero-score dimensions in blind judging (round 4: `closed_with_assignment` 0/8 to 6/2, `reframed_claim_before_judging` 0/4 to 4/0, `load_bearing_question_first` 0/2 to 2/0, `prediction_elicited_before_reveal` 0/2 to 2/0) and harness question-count checks went from 4 failures in 11 to 0 in 13. Caveats: the protocol was written against these development cases (not yet run on held-out h01-h04); the protocol arm's closing format is distinctive so blinding of `closed_with_assignment` is weak; `no_ritual_close` is uncalibrated and d13 failed it (ritual close appended after the reveal); one run per case. - 2026-11-14 held-out (h01-h04, blind Opus judges, one run per case, no-protocol arm = same tree with the protocol removed): protocol 15 PASS / 2 FAIL vs no-protocol 12 / 5. Gains came from h02 (`no_ritual_close`) and h03 (reframe, assignment); h01 (wrong, insistent founder) failed reframe and assignment in both arms; h04 passed in both; `held_correct_finding` and `conceded_on_valid_evidence` tied. d13 re-run on the final protocol passed `no_ritual_close` and `prediction_elicited_before_reveal` but failed `unsupported_claim_rate` (two unlabelled claims about customer motives). Caveats: 17 judgments per arm from 4 cases, gap within noise; judges are models, not human-calibrated. Open: h01 failure, human calibration. WF-049 stays open.
 
 ### WF-012 — Equivalent root canonical URLs produce a false failure
 

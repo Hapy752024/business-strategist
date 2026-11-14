@@ -72,13 +72,3 @@ The installed presets give campaign-level aggregates only; they do not join CRM 
 ### Attribution composition and changes in definitions
 
 Before a performance or scaling recommendation record the conversion action, counting method, attribution model and windows with their effective dates. Never sum nested windows or overlapping columns. For Meta, the March 2026 change moved non-link interactions into engage-through attribution: verify the account's rollout and split the series before claiming improvement. Pixel/CAPI deduplication fixes duplicate delivery; it does not establish causal value.
-
-## Sources and review date
-
-Checked 2026-10-24 unless noted. A shared ChatGPT discussion was idea input only, not evidence or authorization.
-
-- [Google Ads MCP](https://developers.google.com/google-ads/api/docs/developer-toolkit/mcp-server); [developer-token sunset](https://developers.google.com/google-ads/api/docs/api-policy/developer-token); [deprecations](https://developers.google.com/google-ads/api/docs/deprecations); [budget behavior](https://support.google.com/google-ads/answer/6385083?hl=en); [Consent Mode](https://developers.google.com/tag-platform/security/concepts/consent-mode).
-- [Meta Ads MCP tools](https://developers.facebook.com/documentation/ads-commerce/ads-ai-connectors/ads-mcp-server/ads-mcp-server-tools-ad-creation-and-management) and [setup](https://developers.facebook.com/documentation/ads-commerce/ads-ai-connectors/ads-mcp-server/ads-mcp-server-get-started/?locale=en_US); [Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog/) (2026-10-31); [deduplication](https://developers.facebook.com/documentation/ads-commerce/conversions-api/deduplicate-pixel-and-server-events.md); [attribution announcement](https://about.fb.com/ltam/news/2026/03/simplificando-la-medicion-de-anuncios-para-un-mundo-social-first/) (2026-03-03).
-- [Postiz MCP](https://docs.postiz.com/mcp/introduction), [public API](https://docs.postiz.com/public-api/introduction), [Docker Compose install](https://docs.postiz.com/self-host/installation/docker-compose) (2026-10-31).
-- [Claude Code MCP permission rules](https://code.claude.com/docs/en/permissions) (2026-10-31).
-- [TikTok API for Business](https://business-api.tiktok.com/portal/docs/api-reference/v2.0); [TikTok event deduplication](https://ads.tiktok.com/help/article/event-deduplication?lang=en) (May 2025).

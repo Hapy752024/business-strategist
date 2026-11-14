@@ -88,6 +88,102 @@
         "type": "string",
         "pattern": "^[0-9a-f]{64}$"
       }
+    },
+    "arm": {
+      "enum": [
+        "plain",
+        "baseline",
+        "current"
+      ]
+    },
+    "instruction_set": {
+      "type": "string"
+    },
+    "turns_completed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "truncated_turns": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "required_dimensions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "founder_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "founder_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt_sha256": {
+            "type": "string"
+          },
+          "input_sha256": {
+            "type": "object"
+          },
+          "execution": {
+            "type": "object"
+          },
+          "observed_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "verdict": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "UNVERIFIED",
+              "INFRASTRUCTURE_ERROR"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
     }
   },
   "additionalProperties": true

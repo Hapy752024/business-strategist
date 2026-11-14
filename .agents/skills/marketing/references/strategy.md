@@ -12,7 +12,7 @@ Separate observed customer behavior, interpretation, hypotheses and proposed act
 
 ## Weak-Evidence Check
 
-Use repo-root `references/evidence-registry.md`: downloads, signups, waitlists, engagement, press and partnerships are weak without retained customer value or contribution economics. Name weak claims explicitly and target the next proof through retention, repeat purchase, paid pilots or referral; do not amplify vanity signals.
+Apply repo-root `references/evidence-registry.md`; name weak claims explicitly and target the next proof (retention, repeat purchase, paid pilots); do not amplify vanity signals.
 
 ## Ambiguity and Unknowns
 
@@ -20,11 +20,7 @@ If the customer segment, product, buyer, price, geography, or business model is 
 
 If the user wants a fast draft, state assumptions and create a testable strategy, not a definitive one.
 
-If the user has not chosen a customer problem or segment and wants to discover opportunities, route first to `market-problem-discovery`. For unsupported demand claims about a chosen candidate, route to `idea-grill` and `evidence-scout`. For competitor positioning, route to `competitor-research` (scout and teardown modes).
-
-When business archetype, MVP/launch stage, first-customer motion, partnerships, or Europe/US/China expansion materially changes the strategy, route first to `positioning-gtm`; use this skill afterward for detailed positioning, funnel, channel, and campaign execution.
-
-When a consumer service needs customer-role objections, trust/redress review, package boundaries, pricing presentation, reviews, privacy, cancellation, or Europe/Germany/US adaptation, route first to `challenge-review` (customer-perspective mode). Its simulated customer voice is a hypothesis input, not customer evidence.
+Cross-skill routing follows the router (`business-strategist`). A simulated customer voice from `challenge-review` (customer-perspective mode) is a hypothesis input, not customer evidence.
 
 ## Minimum Inputs
 
@@ -102,8 +98,6 @@ Use customer language when available. Do not overuse vague claims such as "simpl
 For material offer/message decisions before paid scale, reuse current target-buyer research or prepare a small qualitative check. Ask suitable buyers, without first explaining the page, what is offered, for whom, what result/how it works, why they would choose it over their actual alternative, what is unclear or unbelievable, and what happens after the CTA. Separate must-have eligibility features from reasons that influence their choice. Record verbatim misunderstandings, missing proof and the next revision in existing message/test artifacts. Avoid leading preference questions and founder/AI scores as buyer evidence.
 
 Use unpaid recruitment under repo-root `references/interview-recruitment.md`; choosing a method does not authorize outreach or a paid panel. If comparing alternatives, account for presentation/order effects and include the real workaround or doing nothing where relevant. Understanding and stated preference are qualitative findings, not purchase behavior or measured conversion lift. Low traffic may favor this diagnostic over an underpowered A/B test. A narrow copy request remains a copy task; deliver it with assumptions rather than imposing new research.
-
-Sources checked 2026-10-24: [Peep Laja on buyer-relevant differentiation](https://wynter.com/post/competitive-messaging-analysis) (2026-10-02) and [Harry Dry on concrete, customer-specific copy](https://marketingexamples.com/copywriting/conversion) (undated). These inform the check; vendor benchmarks and copy examples are not predicted campaign results.
 
 ## Offer Design
 
@@ -198,23 +192,6 @@ Pick metrics based on goal and stage:
 Do not treat impressions, views, likes, or follower count as success unless tied to a downstream behavior.
 For meaningful paid budgets, recommend an incrementality design where feasible. Platform attribution is diagnostic; it is not by itself causal proof.
 
-## Quality Checklist
-
-Before finalizing, check:
-
-- The target segment is narrow enough to reach.
-- The buyer and user are separated when they differ.
-- Positioning uses concrete outcomes rather than vague claims.
-- The offer reduces risk for the right customer.
-- Recommended channels match actual customer behavior or a stated hypothesis.
-- Every channel has a named job, operating requirement, conversion bridge, source-cohort metric, and stop rule.
-- Founder examples include prerequisites and transfer limits rather than copyable tactics.
-- Any product/referral/community loop proves value before invitation and includes retained-economics and abuse gates.
-- Proof assets are named, and missing proof becomes part of the plan.
-- Metrics include decision thresholds and stop conditions.
-- Traction claims were checked against the weak-evidence list and the strategy does not rest on attention metrics alone.
-- For consumer services, the customer-perspective challenge pass was run: uncertainty reducers match the service's risk level, segments rest on trigger/job/risk rather than personas, proof uses authentic-review conditions, commitment is staged where outcome variance is high, and exit pathways are clear.
-
 ## Output
 
 For a full strategy request, produce:
@@ -234,11 +211,5 @@ For a full strategy request, produce:
 - Next seven-day action plan.
 
 For campaign-only requests, include the strategic assumptions first, then the campaign plan.
-
-## Suggested First Question
-
-If needed, ask:
-
-`Who is the specific buyer you want this marketing strategy to convert first?`
 
 For question-led content, use `references/customer-question-tracking.md`. Reviewed target-customer question IDs may bind to format briefs; supplier/hypothesis rows stay separate and unknown answers/outcomes stay unknown.

@@ -112,7 +112,7 @@ For commercial, population or transfer claims use the claim ledger with `validat
 
 #### Underserved and latent outcomes
 
-Within U assessments distinguish dissatisfied users, nonconsumers blocked by cost/access/time/skill, overserved and adequately served customers. For a latent need retain observation → interpretation → competing explanation → disconfirming test. A workaround does not establish switching or payment intent. Never derive opportunity scores or prevalence from mention counts or invented ratings. `insufficient_evidence` differs from supported adequate service.
+Within U assessments distinguish dissatisfied users, nonconsumers blocked by cost/access/time/skill, overserved and adequately served customers. For a latent need retain observation → interpretation → competing explanation → disconfirming test. A workaround does not establish switching or payment intent. Never derive opportunity scores or prevalence from mention counts or invented ratings. `insufficient_evidence` differs from supported adequate service. Optional U fields `need_family`, `felt_form`, `unmetness_class` and `decision_modes` follow `schemas/customer-voc-synthesis.schema.json`; rating fields require a rated sample.
 
 ### 4. Partial findings and the next learning step
 

@@ -118,17 +118,7 @@ Compare competitor promises against user-pain evidence. A competitor's positioni
 
 Preserve the source page for every extracted claim. Mark "not found" rather than inventing pricing, features, traffic, ad spend, or conversion performance.
 
-If a provider fails because of missing credentials, no credits, rate limit, permission denied, or blocked scraping, tell the user before interpreting the competitor set. A thin data set can make a weak competitor look stronger than it is.
-
 When Firecrawl returns HTTP 402 / `billing_required`, state that landing-page marketing analysis was not fully performed for affected pages. Do not describe fallback snippets as complete landing-page evidence. Separate `scraped_page_evidence`, `direct_http_fallback`, and `cached_snippet_only` in the analysis so weak fallback evidence is not mistaken for a full teardown.
-
-When changing CTA, pricing, or page-type extraction, run:
-
-```bash
-python3 -m pytest -q tests/evidence_scout/test_classification.py
-```
-
-The tests include structured insurance price tokens, normalized price tokens, `pricing_language_only`, and page-type classification.
 
 ## Output
 
@@ -143,18 +133,3 @@ Report:
 - Follow-up evidence needed before copying any competitor strategy.
 
 Recommended first question after marketing analysis: `Which competitor promise should we test against real customer interviews first?`
-
-## Quality Checklist
-
-Before finalizing, check:
-
-- Competitor identity, URL ownership, geography, and category scope are clear enough.
-- Every extracted claim has a source page or is marked "not found".
-- Page type is labeled for every analyzed URL.
-- Blog, editorial, and SEO pages are not interpreted as product-homepage evidence.
-- Pricing evidence distinguishes raw price tokens from generic pricing language.
-- Provider failures, billing issues, rate limits, or fallback-only evidence are disclosed.
-- Marketing claims are treated as positioning claims, not proof of performance.
-- Competitor attention signals (downloads, followers, press, review volume) are classified as weak evidence, not reported as demand proof.
-- Competitor trust practices (reviews, fees, cancellation, uncertainty reducers) are assessed, with gaps named as differentiation opportunities and dark patterns flagged as do-not-copy.
-- Differentiation advice is tied to evidence gaps or repeated customer pain.

@@ -13,6 +13,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from differentiation_fixtures import SYNTHESIS, write_synthesis
 SCRIPT = ROOT / "scripts" / "evidence_scout" / "build_interview_kit.py"
 
 RECORDS = [
@@ -103,6 +105,45 @@ class InterviewKitTests(unittest.TestCase):
         self.assertIn("references/interview-kit.md", entry)
         self.assertTrue((skill / "references" / "interview-kit.md").is_file())
         self.assertTrue((skill / "evals" / "evals.json").is_file())
+
+
+class OutcomeSurveyTests(InterviewKitTests):
+    def _survey(self, run_dir: Path, synthesis: Path) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(SCRIPT), "--run-dir", str(run_dir), "--voc-synthesis", str(synthesis)], capture_output=True, text=True)
+
+    def test_survey_lists_needs_and_stays_unpaid(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            run_dir = self._write_run(base / "run")
+            result = self._survey(run_dir, write_synthesis(base))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            out = json.loads(result.stdout)
+            survey = Path(out["outputs"]["outcome_survey"]).read_text(encoding="utf-8")
+            self.assertIn("U1", survey)
+            self.assertIn("Minimise the cash", survey)
+            self.assertIn("very or extremely", survey)
+            self.assertIn("at least 30", survey)
+            self.assertIn("Decision mode", survey)
+            self.assertIn("Someone I trust decides", survey)
+            self.assertIn("each group separately", survey)
+            self.assertIn("top three", survey)
+            self.assertIn("without payment", survey)
+            self.assertIn("references/interview-recruitment.md", survey)
+
+    def test_survey_omitted_without_synthesis(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            run_dir = self._write_run(Path(temporary))
+            result = run_kit(run_dir)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("outcome_survey", json.loads(result.stdout)["outputs"])
+
+    def test_invalid_synthesis_blocks_before_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            run_dir = self._write_run(base / "run")
+            result = self._survey(run_dir, write_synthesis(base, {**SYNTHESIS, "customer_needs": []}))
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse((run_dir / "interview").exists())
 
 
 if __name__ == "__main__":

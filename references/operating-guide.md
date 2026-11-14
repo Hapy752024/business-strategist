@@ -15,7 +15,7 @@ Use the selected skill's own workflow and command references. Common entry point
 - Competitors: `discover_competitors.py` (explicit analog/reference scopes), `analyze_competitor_marketing.py`, `collect_social_presence.py`, `build_entity_landscape.py`, `build_landscape_artifacts.py`; stop when its quality gate fails.
 - Ads: `python3 scripts/evidence_scout/collect_ads.py ...` (official Meta Ad Library first; `--providers auto` adds the paid Apify fallback, pre-authorized research spend).
 - Founder/operator playbooks: `research_founder_playbooks.py ... --query-preview`; podcasts: `scripts/podcast_feed_fetch.py search|episodes`; trends fallback: `scripts/google_trends_fetch.py compare|related`.
-- Interview kit: `build_interview_kit.py --run-dir <run>`; whitespace: `build_whitespace_matrix.py`.
+- Interview kit: `build_interview_kit.py --run-dir <run>`; whitespace: `build_whitespace_matrix.py --voc-synthesis`; outcome survey: `build_interview_kit.py --voc-synthesis`.
 - Strategy execution review: `scripts/strategy_review.py validate|freeze|weekly-review`. Freeze before collecting results; missing, mismatched or immature observations return `incomplete`, never success; the report does not infer a business verdict from a ratio alone.
 
 `collect.py` stops at `--max-http-requests` (default 100), preserves collected records, marks the run blocked and lists `remaining_tasks`; resolve these before claiming complete coverage. The limit is not a dollar budget.

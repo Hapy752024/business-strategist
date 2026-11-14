@@ -51,9 +51,11 @@ def verdict(claim_id, kind, **extra):
         "claim_id": claim_id,
         "verdict": kind,
         "evidence": evidence() if kind in {"falsified", "weakened"} else [],
-        "searches_run": ["cafe owners do not pay for bookkeeping", "bookkeeping adoption small hospitality UK"],
+        "searches_run": [f"cafe owners do not pay for bookkeeping {claim_id}", f"bookkeeping adoption small hospitality UK {claim_id}"],
         "rationale": SURVIVED if kind == "survived" else "Contrary survey data found.",
     }
+    if kind == "survived":
+        row["pages_opened"] = [f"https://example.org/{claim_id}"]
     row.update(extra)
     return row
 
@@ -214,6 +216,71 @@ def test_survived_rationale_wording_and_count_enforced(tmp_path, rationale, matc
     ledger, verdicts = write(tmp_path, [claim("C1")], [verdict("C1", "survived", rationale=rationale)])
     with pytest.raises(af.FalsificationInputError, match=match):
         af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def _two_claims(tmp_path, first, second):
+    return write(tmp_path, [claim("C1"), claim("C2")], [first, second])
+
+
+@pytest.mark.parametrize("query", ["shared query", "  SHARED   query "])
+def test_survived_cannot_reuse_another_claims_search(tmp_path, query):
+    first = verdict("C1", "survived", searches_run=["shared query", "own one"])
+    second = verdict("C2", "survived", searches_run=[query, "own two"])
+    ledger, verdicts = _two_claims(tmp_path, first, second)
+    with pytest.raises(af.FalsificationInputError, match="shares a search"):
+        af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def test_survived_cannot_borrow_a_search_from_a_different_verdict(tmp_path):
+    first = verdict("C1", "survived", searches_run=["shared query", "own one"])
+    second = verdict("C2", "weakened", searches_run=["shared query"])
+    ledger, verdicts = _two_claims(tmp_path, first, second)
+    with pytest.raises(af.FalsificationInputError, match="C1: survived verdict shares a search"):
+        af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def test_survived_cannot_repeat_a_search_to_inflate_the_count(tmp_path):
+    row = verdict("C1", "survived", searches_run=["same", "same"])
+    ledger, verdicts = write(tmp_path, [claim("C1")], [row])
+    with pytest.raises(af.FalsificationInputError, match="repeats a search"):
+        af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def test_non_survived_verdicts_may_share_searches(tmp_path):
+    rows = [verdict("C1", "weakened", searches_run=["shared"]), verdict("C2", "inconclusive", searches_run=["shared"])]
+    ledger, verdicts = _two_claims(tmp_path, *rows)
+    af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+@pytest.mark.parametrize("pages", [None, []])
+def test_survived_requires_a_page_actually_opened(tmp_path, pages):
+    row = verdict("C1", "survived")
+    if pages is None:
+        del row["pages_opened"]
+    else:
+        row["pages_opened"] = pages
+    ledger, verdicts = write(tmp_path, [claim("C1")], [row])
+    with pytest.raises(af.FalsificationInputError, match="pages_opened"):
+        af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def test_pages_opened_must_be_urls(tmp_path):
+    ledger, verdicts = write(tmp_path, [claim("C1")], [verdict("C1", "survived", pages_opened=["not a url"])])
+    with pytest.raises(af.FalsificationInputError, match="pages_opened"):
+        af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+
+
+def test_pages_opened_reach_the_report(tmp_path):
+    ledger, verdicts = write(tmp_path, [claim("C1")], [verdict("C1", "survived")])
+    report = af.apply(ledger, verdicts, checked_at=CHECKED_AT)
+    assert report["claims"][0]["pages_opened"] == ["https://example.org/C1"]
+
+
+def test_agent_definition_states_search_and_opening_duties():
+    agent = (ROOT / ".claude/agents/claim-falsifier.md").read_text(encoding="utf-8")
+    assert "Never reuse a search across claims" in agent
+    assert "pages_opened" in agent
+    assert "Return `inconclusive` if you opened no page" in agent
 
 
 def test_verdict_for_claim_outside_exported_set_rejected(tmp_path):
