@@ -176,7 +176,7 @@ def sparring_text(packet: dict, today: date | None = None) -> str:
         from scripts import sparring
         log = sparring.load_log(Path(context['project_root']) / 'cases' / case_id / sparring.LOG, case_id)
         today = today or date.today()
-        rounds = sum(r['status'] != 'closed' for r in log['rounds'])
+        rounds = sum(r['status'] == 'open' or (r['kind'] == 'gate' and r['status'] == 'revealed') for r in log['rounds'])
         due = sum(c['status'] == 'open' and date.fromisoformat(c['due']) <= today for c in log['commitments'])
     except Exception:
         return head + 'the sparring log is unreadable, so counts are unknown. Tell the founder; dispatch continues.'

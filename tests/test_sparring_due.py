@@ -475,3 +475,16 @@ def test_project_folder_name_is_cleaned_in_the_commitment_line(tmp_path):
     commit(make_case(tmp_path, 'we"ird\u202e'), '2026-12-20')
     line = run_hook(tmp_path).splitlines()[1]
     assert line.startswith("- we'ird/a C-001") and '\u202e' not in line
+
+
+def test_dispatch_counts_only_unfinished_rounds(tmp_path):
+    root = make_case(tmp_path)
+    r = s.open_round(root, 'a', kind='prediction', question='q', position='p', prediction='x', confidence=50)
+    s.reveal(root, 'a', r['id'], result='r', coverage_gap='searched, nothing found')
+    assert dispatch(root).startswith('Sparring for case a: 0 open rounds,')
+    g = s.open_round(root, 'a', kind='gate', question='q', position='p', stop_condition='s')
+    assert dispatch(root).startswith('Sparring for case a: 1 open round,')
+    s.reveal(root, 'a', g['id'], result='r', coverage_gap='searched, nothing found')
+    assert dispatch(root).startswith('Sparring for case a: 1 open round,')
+    s.close_round(root, 'a', g['id'], decision='stop', reason='x')
+    assert dispatch(root).startswith('Sparring for case a: 0 open rounds,')

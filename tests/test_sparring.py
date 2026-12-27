@@ -434,7 +434,7 @@ def test_cli_every_instruction_line(tmp_path, ):
     assert run('open', '--kind', 'prediction', '--question', 'q', '--position', 'p', '--prediction', '3%', '--confidence', '70') == L['predict']
     assert run('reveal', '--round', 'R-001', '--result', 'r', '--source', SRC, '--source', SRC, '--url', URL, '--url', URL) == L['reveal']
     assert run('close', '--round', 'R-001', '--decision', 'change', '--reason', 'x') == L['record']
-    assert run('open', '--kind', 'prediction', '--question', 'q', '--position', 'p') == L['declined']
+    assert run('open', '--kind', 'prediction', '--question', 'q', '--position', 'p') == L['declined_open']
     assert run('reveal', '--round', 'R-002', '--result', 'r', '--source', SRC) == L['declined']
     assert run('open', '--kind', 'gate', '--question', 'q', '--position', 'p', '--stop-condition', 's') == L['gate']
     assert run('reveal', '--round', 'R-003', '--result', 'r', '--source', SRC) == L['decide']
@@ -442,7 +442,8 @@ def test_cli_every_instruction_line(tmp_path, ):
     assert run('commit', '--action', 'a', '--due', '2027-01-15', '--stop-if', 's', '--method', 'other') == L['record']
     assert run('resolve', '--commitment', 'C-001', '--outcome', 'done', '--observed', 'o') == L['record']
     assert s.read_log(p, 'a')['rounds'][0]['urls'] == [URL]
-    assert L['declined'] == 'Reveal the result and its meaning. No comparison is possible; do not press.'
+    assert L['declined_open'] == 'Run reveal with the saved result file, or with --coverage-gap if nothing was found.'
+    assert L['declined'] == 'Tell the founder the result and its meaning. No comparison is possible; do not press.'
 
 
 def test_cli_resolves_an_umbrella_workspace(tmp_path):
@@ -626,11 +627,34 @@ def test_cli_unknown_case_exits_2_with_one_line(tmp_path):
 
 
 def test_cli_help_explains_every_flag_and_missing_flags_are_named_together(tmp_path):
-    h = cli('--help').stdout
-    for word in ('founder', 'assistant', 'prediction', 'confidence', 'smoke_test', 'continue', 'done'):
+    h = ' '.join(cli('--help').stdout.split())
+    for word in ('founder', 'assistant', 'prediction', 'confidence', 'smoke_test', 'continue', 'done',
+                 'relative to the workspace', 'market_research/', 'closed experiment card', 'decline-gate'):
         assert word in h, word
+    import argparse
+    parser = []
+    orig = argparse.ArgumentParser.parse_args
+    argparse.ArgumentParser.parse_args = lambda self, *a, **k: (parser.append(self), (_ for _ in ()).throw(SystemExit(0)))[1]
+    try:
+        with pytest.raises(SystemExit):
+            s.main(['show', '--workspace', '.', '--case', 'a'])
+    finally:
+        argparse.ArgumentParser.parse_args = orig
+    actions = [x for x in parser[0]._actions if x.option_strings and x.dest != 'help']
+    assert len(actions) >= 20
+    for x in actions:
+        assert (x.help or '').strip(), x.option_strings
     p = topic(tmp_path)
     out = cli('open', '--workspace', str(p), '--case', 'a', '--kind', 'prediction')
     assert out.returncode == 2 and '--question' in out.stderr and '--position' in out.stderr
     out = cli('commit', '--workspace', str(p), '--case', 'a')
     assert out.returncode == 2 and all(f in out.stderr for f in ('--action', '--due', '--stop-if', '--method'))
+
+
+def test_declined_prediction_lines_read_in_sequence_and_prediction_rejects_stop_condition(tmp_path):
+    p = topic(tmp_path)
+    with pytest.raises(ValueError, match='stop_condition'):
+        s.open_round(p, 'a', kind='prediction', question='q', position='p', prediction='1', confidence=5, stop_condition='x')
+    out = cli('open', '--workspace', str(p), '--case', 'a', '--kind', 'prediction', '--question', 'q', '--position', 'p',
+              '--stop-condition', 'x')
+    assert out.returncode == 2 and 'stop' in out.stderr

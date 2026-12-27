@@ -119,7 +119,9 @@ def open_round(root, case_id, *, kind, question, position, prediction=None, conf
     else:
         if prediction is not None or confidence is not None:
             raise ValueError('a gate round takes no prediction or confidence')
-    if kind == 'gate' or stop_condition is not None:
+    if kind == 'prediction' and stop_condition is not None:
+        raise ValueError('a prediction round takes no stop_condition')
+    if kind == 'gate':
         record['stop_condition'] = _text('stop_condition', stop_condition)
 
     def change(log):
@@ -371,7 +373,8 @@ def gate_ready(root, case_id, round_id):
 
 LINES = {
     'predict': 'Show the founder these recorded words, then run reveal with the saved result file.',
-    'declined': 'Reveal the result and its meaning. No comparison is possible; do not press.',
+    'declined_open': 'Run reveal with the saved result file, or with --coverage-gap if nothing was found.',
+    'declined': 'Tell the founder the result and its meaning. No comparison is possible; do not press.',
     'gate': 'Search the web for the strongest evidence against continuing, save it, then run reveal with those files.',
     'reveal': 'Say: "You predicted X at Y%; the result is Z." Name the gap, then its meaning.',
     'decide': 'Ask the founder to decide: continue, change or stop. Do not decide for them.',
@@ -384,7 +387,7 @@ def _line(action, record):
         if record['kind'] == 'gate':
             return LINES['gate' if action == 'open' else 'decide']
         if record['declined']:
-            return LINES['declined']
+            return LINES['declined_open' if action == 'open' else 'declined']
         return LINES['predict' if action == 'open' else 'reveal']
     return LINES['record']
 
@@ -421,6 +424,15 @@ HELP = {
     'outcome': "resolve: done, not_done or dropped",
     'observed': "resolve: what actually happened",
 }
+EPILOG = """commands:
+  open          record a prediction (or a declined one) or a gate round
+  reveal        add the saved research result to a round
+  close         record the founder's decision on a revealed round
+  decline-gate  record that the founder declined a gate, with their reason
+  commit        record an assignment the founder accepted
+  resolve       record whether a commitment was done, not done or dropped
+  show          print the whole log as JSON
+"""
 REQUIRED = {
     'open': ('kind', 'question', 'position'),
     'reveal': ('round', 'result'),
@@ -432,13 +444,13 @@ REQUIRED = {
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, epilog=EPILOG)
     parser.add_argument('command', choices=['open', 'reveal', 'close', 'decline-gate', 'commit', 'resolve', 'show'])
     parser.add_argument('--workspace', type=Path, required=True, help='project folder that holds the case')
     parser.add_argument('--case', required=True, help='registered case id')
     for flag, text in HELP.items():
         parser.add_argument('--' + flag, default=None, type=int if flag == 'confidence' else None, help=text)
-    parser.add_argument('--source', action='append', help='reveal: saved research file proving the result; repeat per file')
+    parser.add_argument('--source', action='append', help='reveal: saved research file proving the result, as a path relative to the workspace under market_research/ or cases/<case>/market_research/, or a closed experiment card; repeat per file')
     parser.add_argument('--url', action='append', help='reveal: whole address found in a source file; repeat per address')
     args = parser.parse_args(argv)
     try:
