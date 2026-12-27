@@ -162,6 +162,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/project_save.py\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -208,6 +218,18 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_delivery_check.py\"",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/project_save.py\"",
+            "timeout": 30
           }
         ]
       }

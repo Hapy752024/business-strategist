@@ -5,9 +5,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from workspace import RESEARCH_MANIFEST_REL, create_project_workspace, cases, ROOT, slugify
+
+
+def ensure_repository(workspace: Path) -> None:
+    """Give projects/<slug>/ its own repository; never fail project creation."""
+    import project_repo
+    projects = (ROOT / 'projects').resolve()
+    resolved = workspace.resolve()
+    if projects not in resolved.parents:
+        return
+    try:
+        project_repo.init_repo(projects / resolved.relative_to(projects).parts[0])
+    except (ValueError, RuntimeError) as exc:
+        print(f'warning: no project repository created: {project_repo.redact(str(exc))}', file=sys.stderr)
 
 
 def main() -> int:
@@ -34,6 +48,7 @@ def main() -> int:
     workspace = create_project_workspace(args.project, args.workspace, args.customer_segment)
     if args.case:
         cases.add_case(workspace, args.case, args.customer_segment or args.case)
+    ensure_repository(workspace)
     controller = workspace / "project-manifest.json"
     print(
         json.dumps(

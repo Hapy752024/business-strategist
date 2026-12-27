@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Save every project repository, then push where autopush is on. Never blocks."""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import project_repo  # noqa: E402
+
+BUDGET = 25.0  # seconds in total; settings allow 30
+PUSH_LIMIT = 10.0
+PENDING = ("history/pending.json", "business-analysis/history/pending.json", "business/history/pending.json")
+
+
+def repositories(projects: Path):
+    for path in sorted(projects.iterdir()) if projects.is_dir() else []:
+        if path.is_dir() and not path.name.startswith(("_", ".")) and (path / ".git").exists():
+            yield path
+
+
+def run(projects: Path, start: float) -> list[str]:
+    lines, pushable = [], []
+    for path in repositories(projects):
+        slug = path.name
+        if any((path / rel).exists() for rel in PENDING):
+            lines.append(f"{slug}: skipped, a publication was interrupted (history/pending.json)")
+            continue
+        if time.monotonic() - start > BUDGET:
+            lines.append(f"{slug}: not saved, out of time; retried at the next start")
+            continue
+        try:
+            project_repo.save(path, "chore: auto-save")
+        except ValueError as exc:
+            lines.append(f"{slug}: NOT saved. {project_repo.redact(str(exc))}")
+        except Exception as exc:  # noqa: BLE001 - a hook must never raise
+            lines.append(f"{slug}: save failed: {project_repo.redact(str(exc))[:200]}")
+        pushable.append(path)
+    for path in pushable:
+        try:
+            if not (project_repo.autopush(path) and project_repo.has_remote(path)):
+                lines.append(f"{path.name} has no copy outside this computer")
+                continue
+            left = BUDGET - (time.monotonic() - start)
+            if left < 1:
+                lines.append(f"{path.name}: not pushed, out of time; retried at the next start")
+                continue
+            result = project_repo.push(path, timeout=min(PUSH_LIMIT, left))
+            if result != "pushed":
+                lines.append(f"{path.name}: push {result}; retried at the next start")
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"{path.name}: push failed: {project_repo.redact(str(exc))[:200]}")
+    return lines
+
+
+def main() -> int:
+    try:
+        data = json.loads(sys.stdin.read() or "{}")
+    except (json.JSONDecodeError, TypeError):
+        data = {}
+    try:
+        root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
+        lines = run(root / "projects", time.monotonic())
+        if lines and data.get("hook_event_name") != "SessionEnd":
+            context = "Project repositories:\n" + "\n".join(f"- {line}" for line in lines)
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}))
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
