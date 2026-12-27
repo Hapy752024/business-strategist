@@ -488,12 +488,15 @@ def _gate_matched_routes(packet: dict[str, Any], others: list[dict[str, Any]], o
     Each other matched route (by route ID) is evaluated by the winner's own gate logic with the caller's entry mode,
     task scope, project and case; the winner's skill check and output subproject do not apply to it. ``others`` comes
     from `co_matched_routes` (shadowed routes excluded). The first blocking route in route order names the gate."""
+    way_in = ''
+    if packet.get('experiment_card'):
+        way_in = _smoke_test_way_in(packet_args['project'], Path(packet['case_context']['project_root']), packet_args['case_id'])
     for route in others:
         try:
             other = _route_packet(route, "explicit phrase match", former_skill="", check_skill="",
                                   subproject="", overrides=overrides, **packet_args)
         except ValueError as exc:
-            raise ValueError(f"matched route {route['id']} cannot run with this request: {exc}") from exc
+            raise ValueError(f"matched route {route['id']} cannot run with this request: {exc}{way_in}") from exc
         if other.get("default_entry_mode") == "business_linked":
             # Leaving the gated default for any matched route is the same choice as leaving it for the winner.
             packet["default_entry_mode"] = "business_linked"
@@ -501,9 +504,42 @@ def _gate_matched_routes(packet: dict[str, Any], others: list[dict[str, Any]], o
             packet.update(gate_blocked=True, gate=other["gate"], gate_route_id=route["id"],
                           first_skill=other.get("first_skill"),
                           reason=(f"{packet['reason']}; the request also matches gated route {route['id']} "
-                                  f"({other['gate']}): {other.get('reason', other['gate'])}"))
+                                  f"({other['gate']}): {other.get('reason', other['gate'])}{way_in}"))
             packet.pop("gate_override", None)
             return
+
+
+SMOKE_TEST_PAGE_CARDS = ('message-smoke-test', 'priced-fake-door')
+
+
+def _smoke_test_card(project_root: Path, case_id: str, statuses: tuple[str, ...]) -> str:
+    """ID of the case's first smoke-test card in one of ``statuses`` that is unchanged since planning, else ''."""
+    try:
+        cards = cases.experiment_cards(project_root, case_id) if case_id else []
+    except ValueError:  # unknown case or unreadable card: the ordinary checks answer
+        return ''
+    for card in cards:
+        if (isinstance(card, dict) and card.get('status') in statuses and card.get('library_id') in SMOKE_TEST_PAGE_CARDS
+                and all(key in card for key in cases.FROZEN_FIELDS) and card.get('frozen_digest') == cases.frozen_digest(card)):
+            return card['id']
+    return ''
+
+
+def _smoke_test_way_in(project: str, project_root: Path, case_id: str) -> str:
+    """The sentence a blocked validation page adds: the next command that leads to the page through a smoke test."""
+    scope = f'--project {project} --case {case_id or "<id>"}'
+    if _smoke_test_card(project_root, case_id, ('approved', 'running')):
+        return ('. The approved smoke-test card opens only the test page: `python3 scripts/route_workflow.py '
+                f'"Build the smoke test page" --intent validation-page --task-scope execution '
+                f'--check-skill brand-website-designer-builder {scope}`')
+    planned = _smoke_test_card(project_root, case_id, ('planned',))
+    if planned:
+        return ('. Smoke-test way in, without selecting the case: the founder fills in and approves the budget file of the planned card, then run '
+                f'`python3 scripts/case_workspace.py experiment-approve --workspace projects/{project} --case {case_id} '
+                f'--experiment {planned} --decision-id approve-{planned.lower()} --reason "<founder decision>"`')
+    return ('. Smoke-test way in, without selecting the case: an approved, unchanged smoke-test card opens this page; design one with '
+            f'`python3 scripts/route_workflow.py "Design a smoke test" --intent smoke-test-design --task-scope strategy '
+            f'--check-skill opportunity-risk-designer {scope}`')
 
 
 def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
@@ -648,6 +684,13 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
     project_root = subprojects.business(umbrella) if project else None
     modern = bool(project_root and (project_root / cases.PROJECT).is_file() and cases.load(project_root / cases.PROJECT).get('layout_version') == 2)
     commitment = bool(selected.get('requires_pain_gate') or (scope == 'strategy' and metadata.get('strategy_stage_prerequisites')))
+    smoke_card = way_in = ''
+    if modern and selected['id'] == 'validation-page':
+        # A disclosed test page is a way to find out, not a commitment: an approved card opens it for its own case only.
+        smoke_card = _smoke_test_card(project_root, case_id, ('approved', 'running'))
+        if smoke_card:
+            commitment = False
+            packet['experiment_card'] = smoke_card
     if project and commitment and not modern and ((project_root / cases.PROJECT).exists() or (project_root / PAIN_GATE_MANIFEST_REL).exists()):
         packet.update(gate_blocked=True, gate='migration_required', first_skill=skill,
                       reason=reason + '; new execution requires explicit case-layout migration')
@@ -667,25 +710,34 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
         if commitment and not case_id:
             case_id = (project_state.get('selection') or {}).get('case_id', '')
         if commitment:
+            if selected['id'] == 'validation-page':
+                way_in = _smoke_test_way_in(project, project_root, case_id)
             try:
                 execution = cases.binding(project_root, case_id)
             except ValueError as exc:
                 if 'not selected' not in str(exc):
+                    if way_in:
+                        raise ValueError(f'{exc}{way_in}') from exc
                     raise
                 opener, decliner = cases.gate_commands(f'projects/{project}', case_id or '<id>')
                 raise ValueError(f'{exc}: only on an explicit founder choice, after the case was argued, run `python3 scripts/case_workspace.py '
                                  f'select --workspace projects/{project} --case {case_id or "<id>"} --configuration '
                                  f'"<chosen scope>" --decision-id <id> --reason "<founder decision>" --gate-round R-00N`. '
-                                 f'Get R-00N with `{opener}` or `{decliner}`; then route again') from exc
+                                 f'Get R-00N with `{opener}` or `{decliner}`; then route again{way_in}') from exc
             if design:
                 plan_path = project_root / 'strategy/strategy-plan.json'
                 if not plan_path.is_file():
                     packet.update(gate_blocked=True, gate='strategy_plan_required', first_skill='positioning-gtm',
                                   missing_artifact='strategy/strategy-plan.json',
                                   reason=reason + '; business-linked design needs the selected strategy plan, which is missing: '
-                                  'strategy/strategy-plan.json; run positioning-gtm (route gtm-strategy) first')
+                                  'strategy/strategy-plan.json; run positioning-gtm (route gtm-strategy) first' + way_in)
                     return packet
-                cases.check_plan(project_root, cases.load(plan_path))
+                try:
+                    cases.check_plan(project_root, cases.load(plan_path))
+                except ValueError as exc:
+                    if way_in:
+                        raise ValueError(f'{exc}{way_in}') from exc
+                    raise
         else:
             execution = None
         scope_root = cases.resolve(project_root, case_id)
@@ -751,7 +803,7 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
                                      + ' '.join(f'--override-stage {m}' for m in missing))
                 overrides.append((manifest_path, selected["id"]))
                 packet.update(gate_blocked=False, gate_override=True)
-    if project and selected.get("requires_pain_gate"):
+    if project and selected.get("requires_pain_gate") and not smoke_card:
         passed, manifest_path = pain_gate_state(project, case_id)
         if not passed:
             packet["gate_blocked"] = True
@@ -763,6 +815,7 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
                 + "; pain-first gate: problem_validation not passed for project "
                 + project
                 + " — establish customer segment, customer journey, and pain points with web-searched evidence first"
+                + way_in
             )
             if override_gate:
                 if modern and 'problem_validation' not in (override_stages or []):

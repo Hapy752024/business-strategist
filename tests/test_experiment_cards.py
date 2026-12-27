@@ -32,10 +32,10 @@ def draft(exp_id='E-one', library_id='unit-economics-run', **extra):
 
 
 def approval(p, status='approved'):
-    path = p / 'cases/a/market_research/smoke/budget-approval.json'
+    path = p / 'cases/a/market_research/smoke/budget.approval.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({'status': status}))
-    return {'path': 'cases/a/market_research/smoke/budget-approval.json', 'digest': c.digest(path.read_bytes())}
+    return {'path': 'cases/a/market_research/smoke/budget.approval.json', 'digest': c.digest(path.read_bytes())}
 
 
 def result(booked_v1, booked_v2=0, interpretation='pass', updates=None):
@@ -200,12 +200,12 @@ def test_founder_path_kit_plan_approve_start(tmp_path):
                     offer='Bookkeeping in 48 hours', segment='solo owners', variants=2, p_low=0.02, p_high=0.05,
                     out_dir=run / 'experiments/path')
     c.experiment_plan(p, 'a', json.loads((out / 'experiment-card.json').read_text()), 'plan-path', 'plan')
-    budget = json.loads((out / 'budget-approval.json').read_text())
+    budget = json.loads((out / 'budget.approval.json').read_text())
     budget.update(status='approved', approved_by='founder', approved_at='2026-10-21', requested_amount=150, currency='EUR')
-    (out / 'budget-approval.json').write_text(json.dumps(budget))
+    (out / 'budget.approval.json').write_text(json.dumps(budget))
     card = c.experiment_transition(p, 'a', 'E-path', 'approve', 'approve-path', 'budget approved')
     assert card['status'] == 'approved'
-    assert card['authorization_refs'][0]['digest'] == c.digest((out / 'budget-approval.json').read_bytes())
+    assert card['authorization_refs'][0]['digest'] == c.digest((out / 'budget.approval.json').read_bytes())
     assert c.experiment_transition(p, 'a', 'E-path', 'start', 'start-path', 'start')['status'] == 'running'
 
 

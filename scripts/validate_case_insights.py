@@ -88,7 +88,7 @@ def register_blocks(text: str, register: dict, experiments: list[dict]) -> str:
     text = re.sub(r'\n+(## Recommended next decisions\n)', lambda m: block + '\n' + m.group(1), text, count=1)
     closed = [x for x in experiments if x.get('status') == 'closed']
     if closed:
-        rows = [f"- {x['id']} ({x['result']['interpretation']}): {x['kill_rule']}" for x in closed]
+        rows = [f"- {x['id']} ({'learning test, ' if x.get('purpose') == 'learning' else ''}{x['result']['interpretation']}): {x['kill_rule']}" for x in closed]
         block = '\n\nClosed experiments:\n' + '\n'.join(rows) + '\n'
         text = re.sub(r'\n+(## ' + re.escape(CHANGE_TRIGGER) + r'\n)', lambda m: block + '\n' + m.group(1), text, count=1)
     return text

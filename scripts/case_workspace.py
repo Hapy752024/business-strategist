@@ -918,7 +918,9 @@ def _card_path(case_id, exp_id):
 
 
 def frozen_digest(card):
-    return digest(encoded({key: card[key] for key in FROZEN_FIELDS}).encode())
+    """Digest of the predeclared fields; ``purpose`` counts only when present, so older cards keep their digest."""
+    keys = FROZEN_FIELDS + (('purpose',) if 'purpose' in card else ())
+    return digest(encoded({key: card[key] for key in keys}).encode())
 
 
 def experiment_card(root, case_id, exp_id):
@@ -1059,6 +1061,10 @@ def experiment_close(root, case_id, exp_id, result, decision_id, reason):
         _check_card(closed)
         if result['interpretation'] is None:
             raise ValueError('closing an experiment needs an interpretation')
+        if card.get('purpose') == 'learning' and (result['interpretation'] == 'pass' or any(
+                update['to'] in {'supported', 'refuted'} for update in result['assumption_updates'])):
+            raise ValueError('a learning test cannot pass or fail demand: close it as pivot, repeat or stop, and let the '
+                             'responder interviews support or refute the assumption')
         if result['interpretation'] == 'pass' and not _meets_threshold(card, result['counts']):
             raise ValueError('pass below predeclared threshold')
         card_path = _card_path(case_id, exp_id)

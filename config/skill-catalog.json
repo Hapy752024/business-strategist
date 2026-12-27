@@ -402,7 +402,7 @@
             "experiment-card.json",
             "smoke-test-plan.md",
             "message-variants.json",
-            "budget-approval.json",
+            "budget.approval.json",
             "responders.json"
           ],
           "inputs": [

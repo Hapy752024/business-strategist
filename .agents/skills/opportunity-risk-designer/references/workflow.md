@@ -60,9 +60,9 @@ Rank these risks:
 
 Design tests that minimize investment:
 
-- 5-10 customer interviews in named communities.
+- Landing-page smoke test with specific pain copy; small ones are learning tests.
+- 5-10 customer interviews, first with the people who registered on it, else in named communities.
 - Concierge/manual workflow before building software.
-- Landing-page smoke test with specific pain copy.
 - Paid-search or community-post test for problem language.
 - Competitor review mining for unmet needs.
 - Preorder, waitlist, or paid pilot only when the segment and pain are specific enough.
@@ -133,4 +133,4 @@ Use repo-root `references/vc-investment-signals.md`; when available, run the Par
 Do not use investor attention as demand, success, market-size, or fundraising-fit proof.
 State when VC fit is immaterial for a smaller business.
 
-For the checked `smoke-test-design` route, read repo-root `references/smoke-test.md`. Take the assumption ids from the case `assumptions.json` riskiest list, generate the draft with `python3 scripts/evidence_scout/build_smoke_test_kit.py --run-dir <evidence-run> --experiment-id E-<slug> --assumption-id <A-id> --offer ... --segment ... --out-dir <run>/experiments/<slug>`, then commit it with `case_workspace.py experiment-plan --input <out>/experiment-card.json`. Use this as the default next test when the riskiest assumption is demand or message and the founder has no customer panel; interviews recruit from responders. Ad spend needs the recorded approval before `experiment-approve`.
+For the checked `smoke-test-design` route, read repo-root `references/smoke-test.md`. Take the assumption ids from the case `assumptions.json` riskiest list, generate the draft with `python3 scripts/evidence_scout/build_smoke_test_kit.py --run-dir <evidence-run> --experiment-id E-<slug> --purpose learning --assumption-id <A-id> --offer ... --segment ... --out-dir <run>/experiments/<slug>` (omit `--purpose learning` only when the channel can supply the decision sample), then commit it with `case_workspace.py experiment-plan --input <out>/experiment-card.json`. Use this as the default next test when the riskiest assumption is demand or message and the founder has no customer panel; interviews recruit from responders. Ad spend needs the recorded approval before `experiment-approve`.

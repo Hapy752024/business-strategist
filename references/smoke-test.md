@@ -4,14 +4,18 @@ Default validation path for a founder without a customer panel: expose a specifi
 
 ## Sequence
 
-1. Problem interviews or reviewed public evidence name the segment, trigger and pain in customer language (idea-grill, evidence-scout).
-2. Message/offer smoke test: one page, one segment, one conversion action, two or three message variants that differ in pain frame, not wording.
+1. Reviewed web evidence names the segment, trigger and pain in customer language (evidence-scout); earlier interviews are optional.
+2. Message/offer smoke test: one page, one segment, one conversion action. Start with a small learning test (`--purpose learning`, one variant); a decision test uses two or three variants that differ in pain frame, not wording. An approved card opens its page (`validation-page` with `--case`) before the case is selected.
 3. Escalate commitment only after the page converts: priced fake door, deposit, pre-order, booked qualified call, or concierge sale.
-4. Recruit interviewees from responders (screener → booked → attended → usable incident). Feed results to evidence-scout interview-kit mode (route `interview-bridge`) and back into the risk ranking.
+4. Recruit interviewees from responders (screener → booked → attended → usable incident). Also invite people who registered but did not book. Feed results to evidence-scout interview-kit mode (route `interview-bridge`) and back into the risk ranking.
+
+## Limits
+
+Responders are self-selected: they show who reacts, not how common the pain is. A learning test cannot pass or fail demand; the responder interviews carry the evidence.
 
 ## Conversion action and thresholds
 
-Choose the action that matches the buying cycle: email capture is directional only; a booked qualified call, deposit or payment is behavioral evidence. Set thresholds before launch and label them as proposed learning budgets, not benchmarks. Published ranges checked 2026-09-24 vary widely; one practitioner rule treats 5%+ visitor-to-signup from cold traffic as a go signal, while others reject universal benchmarks. Compute the required sample from the threshold: distinguishing 2% from 5% conversion takes several hundred qualified visitors per variant. Record visitor source, variant and segment fit for every responder; unqualified signups do not count.
+Choose the action that matches the buying cycle: email capture is directional only; a booked qualified call, deposit or payment is behavioral evidence. Set thresholds before launch and label them as proposed learning budgets, not benchmarks. Published ranges checked 2026-09-24 vary widely; one practitioner rule treats 5%+ visitor-to-signup from cold traffic as a go signal, while others reject universal benchmarks. Compute the required sample from the threshold: distinguishing 2% from 5% conversion takes about 463 qualified visitors per variant. Record visitor source, variant and segment fit for every responder; unqualified signups do not count.
 
 ## Experiment card
 
@@ -41,7 +45,7 @@ A fake door must tell the responder within one step that the product is not yet 
 
 ## Budget approval
 
-Advertising spend is not pre-authorized. Write `budget-approval.json` with the requested amount, currency, channel, duration and the decision it will inform; the founder fills `approved_by`/`approved_at`. Launch only when `status` is `approved`. Size the request from the threshold and an assumed CPC range retrieved for the channel at run time; state the CPC source and date.
+Advertising spend is not pre-authorized. The kit writes a pending `budget.approval.json`. Propose the amount, currency, channel, duration and decision it informs; only the founder edits that file, including `status`, `approved_by` and `approved_at`. Show the name and date back before `experiment-approve`. Launch only when `status` is `approved`. Size the request from the threshold and an assumed CPC range retrieved for the channel at run time; state the CPC source and date.
 
 ## Responder to interview funnel
 

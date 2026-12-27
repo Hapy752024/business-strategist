@@ -21,6 +21,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[2]
 PAIN_FRAMES = ['cost of the current workaround', 'time or effort lost', 'risk or fear of getting it wrong',
                'missed outcome or opportunity', 'trust in existing providers']
+PURPOSES = ('decision', 'learning')
+LEARNING_LIMIT = 'Learning test: recruits people to interview. It cannot pass or fail demand.'
 Z_ALPHA = 1.645  # one-sided 95%
 Z_POWER = 0.84   # 80% power
 
@@ -40,9 +42,14 @@ def _relative(path: Path) -> str:
 
 
 def build(*, run_dir: Path, experiment_id: str, assumption_ids: list[str], library_id: str, offer: str,
-          segment: str, variants: int, p_low: float, p_high: float, out_dir: Path, metric: str = 'booked',
+          segment: str, p_low: float, p_high: float, out_dir: Path, variants: int | None = None, metric: str = 'booked',
           window_days: int = 14, channel: str = 'to be chosen', action: str = 'book a 20-minute call',
-          problem: str = '', source_bindings: str = '') -> Path:
+          problem: str = '', source_bindings: str = '', purpose: str = 'decision') -> Path:
+    if purpose not in PURPOSES:
+        raise ValueError('purpose must be decision or learning')
+    learning = purpose == 'learning'
+    if variants is None:
+        variants = 1 if learning else 3
     if not 1 <= variants <= len(PAIN_FRAMES):
         raise ValueError(f'variants must be between 1 and {len(PAIN_FRAMES)}')
     if not experiment_id.strip() or not offer.strip() or not segment.strip() or not assumption_ids:
@@ -68,19 +75,30 @@ def build(*, run_dir: Path, experiment_id: str, assumption_ids: list[str], libra
     budget = {'status': 'pending', 'requested_amount': None, 'currency': None, 'channel': None,
               'duration_days': window_days, 'decision_informed': f'{experiment_id}: does {segment} take a behavioral step for "{offer}"?',
               'cpc_assumption': None, 'cpc_source': None, 'approved_by': None, 'approved_at': None}
-    (out_dir / 'budget-approval.json').write_text(json.dumps(budget, indent=2) + '\n')
+    (out_dir / 'budget.approval.json').write_text(json.dumps(budget, indent=2) + '\n')
     responders = out_dir / 'responders.json'
     responders.write_text('[]\n')
     sample = per_variant * variants
     value = math.ceil(p_high * sample)
+    kill_rule = f'Fewer than {value} {metric} from {sample} qualified visitors within {window_days} days.'
+    reconsider = f'''We reconsider if fewer than {value} {metric}
+within {sample} qualified visitors or {window_days} days.'''
+    sample_note = f'Pass threshold: {value} {metric} in total. These are learning budgets, not benchmarks.'
+    shortfall = ' qualified traffic is below the sample plan and the channel cannot supply more,'
+    if learning:
+        shortfall = ''
+        kill_rule = f'Stop after {window_days} days or when the approved budget is spent; a low count does not refute demand.'
+        reconsider = LEARNING_LIMIT
+        sample_note = (f'This is the sample a demand decision would need ({value} {metric} from {sample} visitors), not a target '
+                       'for this test.')
     card = {'schema_version': 1, 'id': experiment_id, 'library_id': library_id, 'assumption_ids': list(assumption_ids),
             'hypothesis': {'segment': segment, 'action': action, 'problem': problem or topic,
                            'threshold': {'metric': metric, 'value': value, 'sample': sample, 'window_days': window_days}},
-            'kill_rule': f'Fewer than {value} {metric} from {sample} qualified visitors within {window_days} days.',
+            **({'purpose': purpose} if learning else {}), 'kill_rule': kill_rule,
             'sample_plan': {'p_low': p_low, 'p_high': p_high, 'per_variant': per_variant}, 'channel': channel,
             'variants': ids, 'status': None,
-            'authorization_refs': [{'path': _relative(out_dir / 'budget-approval.json'),
-                                    'digest': hashlib.sha256((out_dir / 'budget-approval.json').read_bytes()).hexdigest()}],
+            'authorization_refs': [{'path': _relative(out_dir / 'budget.approval.json'),
+                                    'digest': hashlib.sha256((out_dir / 'budget.approval.json').read_bytes()).hexdigest()}],
             'responders_ref': {'path': _relative(responders), 'digest': hashlib.sha256(responders.read_bytes()).hexdigest()},
             'supersedes': None, 'result': None, 'frozen_digest': None}
     (out_dir / 'experiment-card.json').write_text(json.dumps(card, indent=2) + '\n')
@@ -90,31 +108,30 @@ Generated {time.strftime('%Y-%m-%d')} from `{run_dir}`. Follow `references/smoke
 `case_workspace.py experiment-plan --input experiment-card.json` before launch; that freezes everything below.
 
 ## Hypothesis
-We believe {segment} will {action} because of {problem or topic}. We reconsider if fewer than {value} {metric}
-within {sample} qualified visitors or {window_days} days. Tests assumptions: {', '.join(assumption_ids)}.
+We believe {segment} will {action} because of {problem or topic}. {reconsider} Tests assumptions: {', '.join(assumption_ids)}.
 
 ## Segment and traffic source
-Segment: {segment}. Channel: {channel}. State why this channel reaches the segment and the retrieved CPC range with source and date in `budget-approval.json`.
+Segment: {segment}. Channel: {channel}. State here why this channel reaches the segment and the retrieved CPC range with source and date.
 
 ## Message variants
-See `message-variants.json` ({variants} variants, one pain frame each). Replace bracketed headlines with customer language from the evidence run and record the evidence_ref.
+See `message-variants.json` ({variants} {'variant' if variants == 1 else 'variants'}, one pain frame each). Replace bracketed headlines with customer language from the evidence run and record the evidence_ref.
 
 ## Conversion action and thresholds
 Primary measure: qualified {metric}, not clicks. Sample plan: {per_variant} qualified visitors per variant to tell {p_low:.0%} from {p_high:.0%}
-at one-sided 95% confidence and 80% power. Pass threshold: {value} {metric} in total. These are learning budgets, not benchmarks.
+at one-sided 95% confidence and 80% power. {sample_note}
 
 ## Disclosure
 Show within one step after the call to action: the offer is being evaluated and not yet available, what happens with the data, and the interview booking option.
 
 ## Budget approval
-See `budget-approval.json`; status pending. The experiment cannot be approved until its status is approved.
+See `budget.approval.json`; status pending. Only the founder edits that file. The experiment cannot be approved until its status is approved.
 
 ## Responder to interview funnel
 identified → exposed → responded → eligible → booked → attended → usable incident. Import results with
 `import_responders.py`; identities stay in `responders.json` and never enter case state.
 
 ## Stop rules
-{card['kill_rule']} Also stop when the approved budget or window is spent, qualified traffic is below the sample plan and the channel cannot supply more, responders are out of segment, or the segment consistently reports a different pain.
+{card['kill_rule']} Also stop when the approved budget or window is spent,{shortfall} responders are out of segment, or the segment consistently reports a different pain.
 '''
     (out_dir / 'smoke-test-plan.md').write_text(plan)
     return out_dir
@@ -126,9 +143,11 @@ def main() -> int:
     ap.add_argument('--experiment-id', required=True, help='Card id, E-<slug>')
     ap.add_argument('--assumption-id', action='append', required=True, help='Register assumption id; repeatable')
     ap.add_argument('--library-id', default='message-smoke-test')
+    ap.add_argument('--purpose', choices=PURPOSES, default='decision',
+                    help='learning: a small test that only recruits people to interview')
     ap.add_argument('--offer', required=True)
     ap.add_argument('--segment', required=True)
-    ap.add_argument('--variants', type=int, default=3)
+    ap.add_argument('--variants', type=int, help='Default: 3, or 1 for a learning test')
     ap.add_argument('--p-low', type=float, default=0.02)
     ap.add_argument('--p-high', type=float, default=0.05)
     ap.add_argument('--metric', default='booked')
@@ -142,7 +161,8 @@ def main() -> int:
     print(build(run_dir=a.run_dir, experiment_id=a.experiment_id, assumption_ids=a.assumption_id, library_id=a.library_id,
                 offer=a.offer, segment=a.segment, variants=a.variants, p_low=a.p_low, p_high=a.p_high,
                 out_dir=a.out_dir, metric=a.metric, window_days=a.window_days, channel=a.channel,
-                action=a.action, problem=a.problem, source_bindings=a.source_bindings))
+                action=a.action, problem=a.problem, source_bindings=a.source_bindings,
+                purpose=a.purpose))
     return 0
 
 

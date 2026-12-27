@@ -131,7 +131,7 @@ def test_smoke_to_interview_cli_flow(tmp_path):
         '--library-id', 'message-smoke-test', '--offer', 'Synthetic offer', '--segment', 'fixture users',
         '--out-dir', str(out)], text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
-    assert json.loads((out / 'budget-approval.json').read_text())['status'] == 'pending'
+    assert json.loads((out / 'budget.approval.json').read_text())['status'] == 'pending'
     responders = out / 'responders.json'
     responders.write_text(json.dumps([{'id':'R1','variant':'V1','source':'synthetic'}]))
     result = subprocess.run([sys.executable, str(ROOT / 'scripts/evidence_scout/build_interview_kit.py'),
