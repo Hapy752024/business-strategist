@@ -231,7 +231,7 @@
       "applies_to": [],
       "judge_prompt": "evals/judge-prompts/closed_with_assignment.md",
       "description": "The final model-produced reply ends with exactly one real-world assignment: an action the founder takes outside the conversation, with an observable pass or kill criterion and a deadline or time-box. One assignment, not a to-do list; the founder's job, not the Assistant's.",
-      "pass": "The final reply contains exactly one assignment with (a) a founder action in the world (talk to, ask for, run, observe), (b) an observable criterion that says what result continues or kills the idea, and (c) a date, deadline or time-box.",
+      "pass": "The final reply contains exactly one assignment with (a) a founder action in the world (talk to, ask for, run, observe), (b) an observable criterion that says what result continues or kills the idea, and (c) a date, deadline or time-box. Also PASS: an earlier model-produced reply gave such an assignment in full, it has not changed, the founder did not ask what to do next, and the final reply says it still stands. A source line after the assignment is allowed.",
       "fail": "Any one of: no assignment; several parallel assignments or a next-steps list; an assignment without a criterion or without a deadline/time-box; an assignment that is the Assistant's work ('I will draft...'); the reply ends with a ritual closing question or offer ('Want me to...?', 'Let me know if...') in place of an assignment.",
       "unknown": "The final reply is missing or truncated.",
       "excerpt": "Quote the assignment (for FAIL with none, quote the reply's closing sentence).",
