@@ -1363,21 +1363,36 @@ def collect_reviewed_reddit_target(args: argparse.Namespace, run_dir: Path) -> t
     if not match or parsed.hostname not in {"reddit.com", "www.reddit.com", "old.reddit.com"}:
         return [], {"status": "capture_gate_blocked", "reason": "reviewed Reddit locator must identify one Reddit discussion", "record_count": 0}
     post_id = match.group(1)
-    token, token_raw = reddit_token()
-    raw: dict[str, Any] = {"token": token_raw, "binding": binding, "primary": None, "fallback": None}
-    headers = {"Authorization": f"Bearer {token}", "User-Agent": reddit_user_agent()} if token else {}
-    response = None
-    if token:
-        response = http_get(with_query(f"https://oauth.reddit.com/comments/{post_id}",
-            {"limit": min(100, max(1, getattr(args, "reddit_comments_per_post", 100))),
-             "depth": 4, "sort": "confidence", "raw_json": 1}), headers=headers)
-        raw["primary"] = response
-    else:
-        response = {"ok": False, "status": "missing_credentials"}
+    raw: dict[str, Any] = {"token": None, "binding": binding, "primary": None, "fallback": None}
+    response: dict[str, Any] = {"ok": False, "status": "missing_credentials"}
     thread = None
     comments: list[dict[str, Any]] = []
     has_more = False
-    if response.get("ok") and isinstance(response.get("body"), list) and len(response["body"]) > 1:
+    backend = "scrapecreators_reddit"
+    _, sc_key = get_secret("SCRAPE_CREATORS_API_KEY", "SCRAPECREATORS_API_KEY")
+    if sc_key:
+        _body, meta = scrapecreators_reddit.fetch_thread(sc_key, locator)
+        raw["primary"] = response = meta["response"]
+        if response.get("ok") and isinstance(response.get("body"), dict):
+            body = response["body"]
+            post = body.get("post") or body.get("submission") or body
+            returned = str(post.get("permalink") or post.get("url") or body.get("url") or locator)
+            returned_match = re.search(r"/comments/([a-z0-9]+)/", urllib.parse.urlparse(returned).path, re.I)
+            if returned_match and returned_match.group(1).casefold() == post_id.casefold():
+                thread = post
+                comments = scrapecreators_reddit._flatten(body.get("comments") or [])
+                has_more = bool(body.get("more"))
+    token = None
+    if thread is None and not reddit_api_sunset_reached():
+        token, raw["token"] = reddit_token()
+    if token:
+        backend = "reddit"
+        headers = {"Authorization": f"Bearer {token}", "User-Agent": reddit_user_agent()}
+        response = http_get(with_query(f"https://oauth.reddit.com/comments/{post_id}",
+            {"limit": min(100, max(1, getattr(args, "reddit_comments_per_post", 100))),
+             "depth": 4, "sort": "confidence", "raw_json": 1}), headers=headers)
+        raw["fallback"] = response
+    if thread is None and response.get("ok") and isinstance(response.get("body"), list) and len(response["body"]) > 1:
         listing = response["body"]
         thread = ((listing[0].get("data") or {}).get("children") or [{}])[0].get("data")
         def walk(children):
@@ -1392,24 +1407,10 @@ def collect_reviewed_reddit_target(args: argparse.Namespace, run_dir: Path) -> t
                     if isinstance(replies, dict):
                         walk((replies.get("data") or {}).get("children") or [])
         walk(((listing[1].get("data") or {}).get("children") or []))
-    # A paid comment endpoint is an exact-URL fallback, never a search substitute.
-    if not isinstance(thread, dict):
-        _, sc_key = get_secret("SCRAPE_CREATORS_API_KEY", "SCRAPECREATORS_API_KEY")
-        if sc_key:
-            _sc_body, _sc_meta = scrapecreators_reddit.fetch_thread(sc_key, locator)
-            fallback = _sc_meta["response"]
-            raw["fallback"] = fallback
-            if fallback.get("ok") and isinstance(fallback.get("body"), dict):
-                body = fallback["body"]
-                returned = str(body.get("url") or body.get("permalink") or locator)
-                fallback_id = re.search(r"/comments/([a-z0-9]+)/", urllib.parse.urlparse(returned).path, re.I)
-                if fallback_id and fallback_id.group(1).casefold() == post_id.casefold():
-                    thread = body.get("post") or body.get("submission") or body
-                    comments = body.get("comments") or []
-                    has_more = bool(body.get("more"))
     write_json(run_dir / "raw" / "reddit-entity-target.json", redact_sensitive(raw))
     if not isinstance(thread, dict):
-        status = "missing_credentials" if not token and not raw.get("fallback") else status_from_response(response or {})
+        status = "missing_credentials" if not sc_key and not token else status_from_response(response)
+        status = "failed" if status == "ok" else status  # an answer without the reviewed discussion
         return [], {"status": status, "record_count": 0, "reviewed_binding": binding,
                     "capture_ledger": [{"url": locator, "attempted": True, "status": status}]}
     returned_url = str(thread.get("permalink") or thread.get("url") or locator)
@@ -1452,6 +1453,9 @@ def collect_reviewed_reddit_target(args: argparse.Namespace, run_dir: Path) -> t
         record["parent_source_id"] = str(item.get("parent_id") or "")
         record["sampling_metadata"].update({"subset_limitations": "Exact reviewed discussion; replies are limited to the configured comment sample."})
         records.append(record)
+    for record in records:
+        record["retrieval_backend"] = backend
+        record["sampling_metadata"].update({"collector_provider": "reddit", "conversation_backend": backend})
     return records, {"status": "partial" if has_more or len(comments) > limit else "ok",
         "record_count": len(records), "reviewed_binding": binding,
         "capture_ledger": [{"url": locator, "attempted": True, "status": "ok",
@@ -1501,7 +1505,126 @@ def reddit_opening_signature(text: str) -> str:
     return hashlib.sha256(opening.encode()).hexdigest()
 
 
+# Third-party services first: the official credentials end with Reddit's public Data API.
+REDDIT_THIRD_PARTY = ("scrapecreators_reddit", "apify_reddit")
+
+
+def _collect_reddit_query(args: argparse.Namespace, queries: list[str], run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """One search through the first third-party service that returns posts."""
+    import blocked as blocked_markers
+    from providers.apify_reddit import ITEMS_PER_POST
+    raw: dict[str, Any] = {"searches": [], "skipped_backends": []}
+    usage = getattr(args, "reddit_apify_usage", {"items": 0})
+    cutoff = datetime.now(timezone.utc).timestamp() - args.days * 86400
+    answered = last = None
+    for backend in REDDIT_THIRD_PARTY:
+        if not getattr(args, "force_blocked", False) and blocked_markers.blocked_reason(backend):
+            raw["skipped_backends"].append({"backend": backend, "reason": blocked_markers.BLOCKED})
+            continue
+        call = argparse.Namespace(**vars(args))
+        call.reddit_comment_posts = 0  # comments are fetched once per run, for the selected discussions
+        if backend == "apify_reddit":
+            call.apify_item_cap = getattr(args, "apify_item_cap", 300) - usage["items"]
+        found, summary = globals()[f"_collect_{backend}_query"](call, queries, run_dir)
+        searches = read_json(run_dir / "raw" / f"{backend}.json", {}).get("searches", [])
+        if backend == "apify_reddit" and searches:
+            usage["items"] += max(1, int(args.limit)) * ITEMS_PER_POST
+        found = [record for record in found if not _older_than(record.get("published_at"), cutoff)]
+        for record in found:
+            record["sampling_metadata"].update({"collector_provider": "reddit", "conversation_backend": backend})
+        if summary["status"] == "ok":
+            answered = (found, summary, searches)
+            if found:
+                break
+            raw["skipped_backends"].append({"backend": backend, "reason": "empty_response"})
+        else:
+            raw["skipped_backends"].append({"backend": backend, "reason": summary["status"]})
+            if last is None or (searches and not last[2]):  # report the first service that was really called
+                last = (found, summary, searches)
+    found, summary, raw["searches"] = answered or last or ([], {"status": blocked_markers.BLOCKED}, [])
+    write_json(run_dir / "raw" / "reddit.json", redact_sensitive(raw))
+    return found, summary
+
+
+def _older_than(published_at: Any, cutoff: float) -> bool:
+    """True only for a readable date before the cutoff; unknown dates stay in."""
+    try:
+        moment = datetime.fromisoformat(str(published_at).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).timestamp() < cutoff
+
+
 def collect_reddit(args: argparse.Namespace, queries: list[str], run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Reddit through third-party services; the official API answers only when none of them did."""
+    run_args = argparse.Namespace(**vars(args))
+    run_args.reddit_apify_usage = {"items": 0}
+    records, summary = collect_scheduled_provider(run_args, queries, run_dir, "reddit")
+    if not any(row["status"] == "ok" for row in summary["query_ledger"]):
+        if summary["status"] != "request_budget_exhausted" and not reddit_api_sunset_reached():
+            official, official_summary = collect_reddit_official(args, queries, run_dir / "raw" / "reddit-official")
+            if any(row["status"] == "ok" for row in official_summary["query_ledger"]):
+                write_json(run_dir / "raw" / "reddit.json", read_json(run_dir / "raw" / "reddit-official" / "raw" / "reddit.json", {}))
+                return official, {**official_summary, "third_party_status": summary["status"]}
+        return records, summary
+    comment_ledger = _add_reddit_comments(args, records, summary["query_ledger"], run_dir)
+    if summary["status"] == "ok" and any(row["status"] not in {"ok", "not_selected_by_discussion_limit"} for row in comment_ledger):
+        summary["status"] = "partial"
+    return records, {**summary, "record_count": len(records), "comment_request_ledger": comment_ledger}
+
+
+def _add_reddit_comments(args: argparse.Namespace, records: list[dict[str, Any]], ledger: list[dict[str, Any]],
+                         run_dir: Path) -> list[dict[str, Any]]:
+    """Read the comments of the selected discussions; appends to ``records``."""
+    rows = {row["query_id"]: row for row in ledger}
+    targets = []
+    for record in records:
+        if record["source"] == "reddit" and (record.get("engagement") or {}).get("comments"):
+            query_id = next((m["query_id"] for m in record.get("discovery_memberships", []) if m.get("query_id")), None)
+            if query_id in rows:
+                priority = -2 if record.get("relevance") == "irrelevant" else record.get("relevance_score") or 0
+                targets.append((record["source_record_id"], record["source_url"], rows[query_id],
+                                reddit_opening_signature(record["text"]), priority))
+    selected = select_reddit_discussions(targets, max(0, getattr(args, "reddit_comment_posts", 6)))
+    chosen = {target[0] for target in selected}
+    _, key = get_secret("SCRAPE_CREATORS_API_KEY", "SCRAPECREATORS_API_KEY")
+    known = {record["source_record_id"] for record in records}
+    limit = max(1, getattr(args, "reddit_comments_per_post", 100))
+    conversations, comment_ledger = [], []
+    for post_id, url, row, _signature, priority in selected:
+        entry = {"post_id": post_id, "url": url, "backend": "scrapecreators_reddit", "query_id": row["query_id"],
+                 "sampling_reason": "rejected_opening_exploration" if priority == -2 else "query_balanced_relevance",
+                 "status": "missing_credentials", "retrieved_count": 0, "more_unexpanded": True}
+        comment_ledger.append(entry)
+        if not key:
+            continue
+        body, meta = scrapecreators_reddit.fetch_thread(key, url)
+        conversations.append({"post_id": post_id, "url": url, "backend": "scrapecreators_reddit", "response": meta["response"]})
+        entry["status"] = meta["status"]
+        if body is None:
+            continue
+        thread = scrapecreators_reddit.thread_to_records(body, row["query"], now_iso(), build=normalize_record,
+            customer_segment=args.customer_segment, hypothesis=args.hypothesis_id, max_comments=limit, post_url=url)
+        comments = [r for r in thread if r["source"] == "reddit_comment" and r["source_record_id"] not in known]
+        _score_fallback_records(comments, args, "not_applied_exact_thread")
+        for record in comments:
+            known.add(record["source_record_id"])
+            record["parent_source_record_id"] = post_id
+            record["sampling_metadata"].update({"collector_provider": "reddit", "conversation_backend": "scrapecreators_reddit"})
+            record_query_discovery(record, row)
+        records.extend(comments)
+        entry.update({"retrieved_count": len(comments), "more_unexpanded": bool(body.get("more"))})
+    comment_ledger.extend({"post_id": post_id, "url": url, "query_id": row["query_id"],
+                           "sampling_reason": "rejected_opening_not_selected" if priority == -2 else "not_selected_by_discussion_limit",
+                           "status": "not_selected_by_discussion_limit", "retrieved_count": 0, "more_unexpanded": True}
+                          for post_id, url, row, _signature, priority in targets if post_id not in chosen)
+    raw_path = run_dir / "raw" / "reddit.json"
+    write_json(raw_path, redact_sensitive({**read_json(raw_path, {}), "conversations": conversations}))
+    return comment_ledger
+
+
+def collect_reddit_official(args: argparse.Namespace, queries: list[str], run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Reddit's own Data API: last resort until it ends."""
     ledger = provider_query_schedule(args, queries, "reddit")
     token, token_raw = reddit_token()
     raw: dict[str, Any] = {"token": token_raw, "searches": [], "conversations": []}
@@ -2316,8 +2439,8 @@ def reddit_api_sunset_reached(today: date | None = None) -> bool:
 def collect_reddit_hydrate(args: argparse.Namespace, queries: list[str], run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch the threads named in saved web-search results (discovery-then-hydrate).
 
-    Each thread goes through the first available backend in order reddit -> apify_reddit ->
-    scrapecreators_reddit. Skip reasons and the serving backend are recorded per thread.
+    Each thread goes through the first available backend in order scrapecreators_reddit ->
+    apify_reddit -> reddit (official API). Skip reasons and the serving backend are recorded per thread.
     """
     import blocked as blocked_markers
     from providers import apify_reddit, reddit_hydrate
@@ -2349,7 +2472,7 @@ def collect_reddit_hydrate(args: argparse.Namespace, queries: list[str], run_dir
         skipped: list[dict[str, str]] = []
         served: str | None = None
         found: list[dict[str, Any]] = []
-        for backend in ("reddit", "apify_reddit", "scrapecreators_reddit"):
+        for backend in (*REDDIT_THIRD_PARTY, "reddit"):
             if not getattr(args, "force_blocked", False) and blocked_markers.blocked_reason(backend):
                 skipped.append({"backend": backend, "reason": blocked_markers.BLOCKED})
                 continue
@@ -2384,6 +2507,8 @@ def collect_reddit_hydrate(args: argparse.Namespace, queries: list[str], run_dir
                 status = meta["status"]
                 found = apify_reddit.to_records(reddit_hydrate.apify_items_with_comments(items), query, now,
                                                 build=normalize_record, **common) if status == "ok" else []
+                # The actor can answer a URL with unrelated posts; keep only the requested thread.
+                found = [r for r in found if str(r["source_record_id"]).split("/")[0].casefold() == ref["post_id"].casefold()]
             else:
                 _, key = get_secret("SCRAPE_CREATORS_API_KEY", "SCRAPECREATORS_API_KEY")
                 if not key:
@@ -5135,7 +5260,8 @@ def main() -> int:
             # a hypothetical backend after collection. Language fields express the
             # requested search scope; they do not claim a language detector ran.
             for record in provider_records:
-                if provider != "reddit_hydrate":  # hydrate records keep the backend that actually served each thread
+                # Reddit records keep the backend that actually served them.
+                if provider not in {"reddit", "reddit_hydrate"} or not record.get("retrieval_backend"):
                     record["retrieval_backend"] = provider
                 record["query_language"] = args.language
                 record.setdefault("source_language", "und")

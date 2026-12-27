@@ -1,6 +1,6 @@
 """ScrapeCreators Reddit lane (third-party paid API over public Reddit pages).
 
-Fallback only: Reddit's public Data API closes in 2027. Terms-of-service risk sits
+Part of the default reddit route: Reddit's public Data API closes in 2027. Terms-of-service risk sits
 with the vendor. This module is the single home of ScrapeCreators Reddit HTTP calls.
 Docs: https://docs.scrapecreators.com/v1/reddit/search and .../v1/reddit/post/comments.
 """

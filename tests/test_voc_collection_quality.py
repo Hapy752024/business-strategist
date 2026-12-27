@@ -102,7 +102,7 @@ def test_reddit_discussion_retains_nested_customer_reply_and_incomplete_expansio
         body = [{"data": {"children": [post]}}, {"data": {"children": [parent, {"kind": "more", "data": {"children": ["x"]}}]}}] if "/comments/p1" in url else {"data": {"children": [post]}}
         return {"ok": True, "status_code": 200, "body": body}
     monkeypatch.setattr(c, "http_get", get)
-    rows, summary = c.collect_reddit(args(limit=5, days=10000), ["PKV GKV Erfahrungen"], tmp_path)
+    rows, summary = c.collect_reddit_official(args(limit=5, days=10000), ["PKV GKV Erfahrungen"], tmp_path)
     reply = next(row for row in rows if row.get("raw_id") == "late")
     assert reply["text"] == "I switched after a claim was denied."
     assert reply["sampling_metadata"]["parent_comment_id"] == "t1_first"
@@ -220,7 +220,7 @@ def test_reddit_collector_records_rejected_opening_exploration_and_recovers_repl
     monkeypatch.setattr(c, "http_get", get)
     run_args = args(topic="insurance claims", problem_keywords="claim denied policy", language="en",
                     limit=10, days=5000, reddit_comment_posts=2, reddit_comments_per_post=10)
-    records, summary = c.collect_reddit(run_args, ["insurance claims claim rejected"], tmp_path)
+    records, summary = c.collect_reddit_official(run_args, ["insurance claims claim rejected"], tmp_path)
     ledger = summary["comment_request_ledger"]
     assert {row["sampling_reason"] for row in ledger} == {"rejected_opening_exploration", "query_balanced_relevance"}
     assert all(row["query_id"] == "q1" and row["status"] == "ok" for row in ledger)

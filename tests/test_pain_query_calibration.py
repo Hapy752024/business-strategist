@@ -16,6 +16,11 @@ import collect as c
 PROVIDERS = ("reddit", "brave_search", "serper_search", "firecrawl")
 
 
+def collector(provider):
+    """The official Reddit lane shares these semantics; the third-party route has its own tests."""
+    return getattr(c, "collect_reddit_official" if provider == "reddit" else f"collect_{provider}")
+
+
 def plan(provider="brave_search", locale="DE:de", phrases=None):
     phrases = phrases or ["Leistung abgelehnt", "Makler meldet sich nicht", "selbst erledigt zufrieden"]
     return {"schema_version": 1, "revision": "round-1", "queries": [
@@ -66,7 +71,7 @@ def test_exact_candidates_cannot_be_starved_by_full_first_response(provider, tmp
     calls = []
     stub_provider(monkeypatch, provider, calls)
     expected = c.provider_query_schedule(run_args, ["unplanned baseline"], provider)
-    records, summary = getattr(c, f"collect_{provider}")(run_args, ["unplanned baseline"], tmp_path)
+    records, summary = collector(provider)(run_args, ["unplanned baseline"], tmp_path)
     assert calls == [(row["query"], 2) for row in expected]
     assert len(records) == 6
     assert [row["query_id"] for row in summary["query_ledger"]] == ["q0", "q1", "q2"]
@@ -82,7 +87,7 @@ def test_query_cap_and_duplicate_discoveries_remain_attributable(provider, tmp_p
     run_args = args(provider, query_limit=2)
     calls = []
     stub_provider(monkeypatch, provider, calls, duplicate=True)
-    records, summary = getattr(c, f"collect_{provider}")(run_args, [], tmp_path)
+    records, summary = collector(provider)(run_args, [], tmp_path)
     assert len(calls) == 2 and len(records) == 2
     assert len(records[0]["discovery_memberships"]) == 2
     rows = summary["query_ledger"]
@@ -100,7 +105,7 @@ def test_query_cap_and_duplicate_discoveries_remain_attributable(provider, tmp_p
 def test_failures_are_never_zero_result_success(provider, status, failure, tmp_path, monkeypatch):
     calls = []
     stub_provider(monkeypatch, provider, calls, failure=failure)
-    records, summary = getattr(c, f"collect_{provider}")(args(provider), [], tmp_path)
+    records, summary = collector(provider)(args(provider), [], tmp_path)
     assert not records and summary["status"] == status
     assert all(row["returned_count"] is None for row in summary["query_ledger"])
     if status == "request_budget_exhausted":
@@ -114,7 +119,7 @@ def test_failures_are_never_zero_result_success(provider, status, failure, tmp_p
 def test_missing_credentials_preserve_candidate_gaps(provider, tmp_path, monkeypatch):
     monkeypatch.setattr(c, "get_secret", lambda *names: (None, None))
     monkeypatch.setattr(c, "reddit_token", lambda: (None, {"status": "missing_credentials"}))
-    records, summary = getattr(c, f"collect_{provider}")(args(provider), [], tmp_path)
+    records, summary = collector(provider)(args(provider), [], tmp_path)
     assert not records and summary["status"] == "missing_credentials"
     assert len(summary["query_ledger"]) == 3
     assert all(row["status"] == "not_attempted:missing_credentials" for row in summary["query_ledger"])
@@ -192,7 +197,7 @@ def test_malformed_plans_are_rejected(mutation, tmp_path, monkeypatch):
 def test_short_generated_lists_do_not_crash_and_honor_query_limit(provider, tmp_path, monkeypatch):
     calls = []
     stub_provider(monkeypatch, provider, calls)
-    records, summary = getattr(c, f"collect_{provider}")(args(provider, query_plan_data={}, query_limit=1), ["help", "experience"], tmp_path)
+    records, summary = collector(provider)(args(provider, query_plan_data={}, query_limit=1), ["help", "experience"], tmp_path)
     assert len(calls) == 1 and len(records) <= 6
     assert summary["query_ledger"][1]["status"] == "not_attempted:query_limit"
 

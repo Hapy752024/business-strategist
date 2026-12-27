@@ -39,7 +39,10 @@ class ApifyRedditTests(unittest.TestCase):
         posts = [r for r in recs if r["source"] == "reddit"]
         comments = [r for r in recs if r["source"] == "reddit_comment"]
         self.assertEqual(len(posts), 3)
-        self.assertEqual(len(comments), sum(len(i["comments"]) for i in items))
+
+        def count(rows):
+            return sum(1 + count(r.get("replies") or []) for r in rows)
+        self.assertEqual(len(comments), sum(count(i["comments"]) for i in items))
         for r in recs:
             self.assertEqual(validate_record(r), [])
             self.assertEqual(r["sampling_frame"], "topic_led_voc")

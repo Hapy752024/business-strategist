@@ -300,14 +300,16 @@ Single shared record for failures, problems and improvement candidates across th
 
 ### WF-028 — Reddit public Data API sunset breaks reddit + Dialog MCP lanes
 
-- Priority/status: P1/open.
-- First/last observed: 2026-10-30. Owner: Provider maintenance; app registration needs the founder/account owner.
+- Priority/status: P1/resolved. Remaining limit: Dialog discovery still ends with the API.
+- First/last observed: 2026-10-30/2026-12-27. Owner: Provider maintenance.
 - Observed (unverified against Reddit's own notice in this repo; recorded from the task brief): no new API access after 2026-10-31; RSS feeds off 2026-11-13; unregistered apps cut off 2027-01-12; public Data API ends March 2027 (recorded as 2027-03-31 in `config/source-capabilities.json`, `reddit.sunset`). The `reddit_dialog_mcp` lane (`dialog-mcp` in `.mcp.json`) wraps the same API and retires with it.
 - Expected behavior and impact: Reddit customer-voice collection (`reddit` provider, Dialog discovery) keeps working or degrades to a declared fallback. Without action, community pain, workaround and reachable-community evidence from Reddit becomes a coverage gap after the cutoffs; a gap is not absence of demand.
 - Cause: upstream platform policy change; confirmed only as far as the brief states it.
-- Next action: owner registers the app at https://www.reddit.com/prefs/apps with the Developer Platform (https://developers.reddit.com) before 2027-01-12 and applies to the migration program by 2026-11-30. Fallback order is recorded as `apify_reddit`, `scrapecreators_reddit`, `arctic_shift`; those providers are not yet registered as capabilities or collectors.
+- Next action: none for collection. Subreddit discovery through Dialog needs another source once the API ends; plain Reddit search and `subreddit:` queries keep working.
 - Resolution/history: 2026-10-30 sunset dates and fallback order recorded in the capability file; fallback collectors still to be built.
 - 2026-10-31 addendum: `firecrawl_scrape` refuses `reddit.com` URLs (baseline acceptance run); the Dialog MCP Reddit lane could not read content in the same run. This is a source-access gap now, ahead of the API sunset, and Reddit-only evidence is capped accordingly.
+- 2026-12-27: the founder chose third-party access instead of registering an app. `reddit` now tries ScrapeCreators, then Apify, per query, and the official API only when neither answers and before its end date; exact threads and reviewed discussions follow the same order. Live: 3 queries gave 50 relevant records with comments through ScrapeCreators; Apify alone and `subreddit:` queries also returned posts. Same-search comparison: ScrapeCreators 25 comments per thread, Apify about 5.
+- Found on the way: Apify returns a direct thread as `{post, comments}`, which the exact-thread route dropped without notice, and it can answer a search URL with unrelated posts. Both are handled; tests in `tests/evidence_scout/test_reddit_route.py` and `test_reddit_hydrate.py`. Limits: third-party terms-of-service risk, unknown completeness; Arctic Shift answered HTTP 500 on 2026-12-27.
 - Provider audit evidence (2026-10-30, names and statuses only): `scripts/validate_apis/key_audit.py` reports 21 of 29 required env vars present (process env, then `~/.secrets`, via `get_secret`); absent: COMMUNITY_DISCOVERY_*/COMMUNITY_REVIEW_* key pairs, GOOGLE_PLACES_API_KEY, TRUSTPILOT_API_KEY, SCRAPE_CREATORS_API_KEY, SERPER_DEV_API_KEY. SERPER_DEV_API_KEY shows absent although `validate_serper` returned `ok`, because the validator also accepts the alias SERPER_API_KEY, which `key_audit` does not check (it checks only the declared name). `run_all.py` per-provider results: 26 ok; failed: brightdata, ecb, fred, bis, world_bank, companies_house; missing_credentials: tiktok, app_reviews; missing_cli: crawl4ai, markitdown, scrapling; billing_required: brave_search; token_expired: meta. `provider_doctor.py` family status: official_statistics ok (eurostat); company_registers ok (france_register); studies ok (openalex); capital_market_signals ok (parsersvc); reddit ok (reddit_api); google_trends ok (serpapi_google_trends); web_search ok (serper_search); local_extraction optional_unavailable (none); youtube ok (youtube_data_api); social ok (x_api); app_store ok (sonar); customer_reviews ok (scrapecreators_social); founder_community ok (hn_algolia); github_issues ok (github_search_anonymous); china_public_native ok (v2ex_public_hot); china_public_search ok (serper_bilibili_v2ex_site_search); china_social ok (scrapecreators_china_social); china_web ok (serper_china_web). The Reddit family is currently `ok`; the sunset risk above is future, not yet observed.
 
 ### WF-027 — Website SEO launch misses production host canonicals and owner indexing handoff
@@ -425,7 +427,7 @@ Single shared record for failures, problems and improvement candidates across th
 | WF-031 | P2 | resolved | Harness | Feeder ignored gate-override requests phrased as option lists |
 | WF-030 | P2 | resolved | Harness | Acceptance harness summed cumulative session cost |
 | WF-029 | P3 | resolved | SEO/SERP research | Default Serper search hides ads and most SERP features |
-| WF-028 | P1 | open | Reddit API | Public Data API sunset breaks reddit and Dialog MCP lanes |
+| WF-028 | P1 | resolved | Reddit API | Public Data API sunset breaks reddit and Dialog MCP lanes |
 | WF-027 | P2 | resolved | Website SEO launch | Production host canonicals unverified; no Search Console owner handoff |
 | WF-026 | P2 | resolved | Website images | Website references and supplied-photo modes lacked a shared workflow |
 | WF-025 | P1 | open | Website analytics | Analytics stubs miss real-provider consent and automatic-event behavior |

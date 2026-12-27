@@ -2,7 +2,7 @@
 """Turn subreddits discovered with the Dialog MCP into Reddit query-plan rows.
 
 Dialog is used only to find communities; it is never an evidence source. The rows
-produced here send collection back through the existing Reddit API collector
+produced here send collection back through the existing Reddit collector
 (`collect.py --query-plan`), which captures, hashes and reviews posts under the
 normal evidence contracts. Reddit search treats `subreddit:<Name>` as a filter.
 """
@@ -59,7 +59,7 @@ def build_rows(subreddits: list[str], keywords: list[str], locale: str, intent: 
             rows.append({'query_id': ident, 'candidate_id': ident, 'query': query, 'provider': 'reddit',
                          'locale': locale, 'intent': intent, 'source_family': 'reddit',
                          'seed_origin': 'source_derived', 'seed_locators': [f'dialog:discover_subreddits:{name}'],
-                         'rationale': f'Community r/{name} found by Dialog semantic discovery; posts are collected and reviewed through the Reddit API route.'})
+                         'rationale': f'Community r/{name} found by Dialog semantic discovery; posts are collected and reviewed through the reddit route.'})
     return rows
 
 

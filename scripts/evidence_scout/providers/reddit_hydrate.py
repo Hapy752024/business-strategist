@@ -125,7 +125,10 @@ def api_listing_to_records(listing: Any, ref: dict[str, str], query: str, retrie
 
 
 def apify_items_with_comments(items: list[dict]) -> list[dict]:
-    """A single-URL Apify run: attach separate comment items to the requested post item."""
+    """A single-URL Apify run: attach separate comment items to the requested post item.
+
+    A direct post URL comes back as one ``{"post": {...}, "comments": [...]}`` item."""
+    items = [{**i["post"], "comments": i.get("comments") or []} if isinstance(i.get("post"), dict) else i for i in items]
     posts = [i for i in items if i.get("dataType") in (None, "post")]
     comments = [i for i in items if i.get("dataType") == "comment"]
     if posts and comments:

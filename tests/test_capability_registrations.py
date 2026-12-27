@@ -34,7 +34,7 @@ def capability(cap_id):
 def test_reddit_capability_declares_sunset_and_fallbacks():
     cap = capability('reddit')
     assert cap['sunset']['public_api_end'] == '2027-03-31'
-    assert cap['sunset']['fallback_order'][0] == 'apify_reddit'
+    assert cap['sunset']['fallback_order'][:2] == ['scrapecreators_reddit', 'apify_reddit']
 
 
 def test_reddit_archive_and_scrapecreators_capabilities():

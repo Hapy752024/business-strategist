@@ -67,7 +67,8 @@ VALIDATION_PROVIDER_ALIASES = {
     "openalex_fulltext": "openalex_fulltext",
 
     "reddit_api": "reddit",
-    "scrapecreators_reddit": "scrapecreators",
+    "scrapecreators_reddit": "scrapecreators_reddit",
+    "apify_reddit": "apify_reddit",
     "serpapi_google_trends": "serpapi_google_trends",
     "dataforseo_google_trends": "dataforseo_google_trends",
     "firecrawl_search": "firecrawl",
@@ -270,10 +271,10 @@ def provider_groups() -> dict[str, list[BackendStatus]]:
             _env_backend("parsersvc", ["PARSERSVC_API_KEY"], risk="metered_api_credits"),
         ],
         "reddit": [
+            _env_backend("scrapecreators_reddit", ["SCRAPE_CREATORS_API_KEY|SCRAPECREATORS_API_KEY"], risk="paid_credits"),
+            _env_backend("apify_reddit", ["APIFY_TOKEN"], risk="paid_credits"),
             _env_backend("reddit_api", ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"]),
             _agent_reach_channel("reddit"),
-            _env_backend("apify_reddit", ["APIFY_TOKEN"], risk="paid_credits"),
-            _env_backend("scrapecreators_reddit", ["SCRAPE_CREATORS_API_KEY"], risk="paid_credits"),
             _arctic_shift_backend(),
         ],
         "google_trends": [
@@ -292,13 +293,13 @@ def provider_groups() -> dict[str, list[BackendStatus]]:
         ],
         "youtube": [
             _env_backend("youtube_data_api", ["YOUTUBE_API_KEY"]),
-            _env_backend("scrapecreators_youtube", ["SCRAPE_CREATORS_API_KEY"], risk="paid_credits"),
+            _env_backend("scrapecreators_youtube", ["SCRAPE_CREATORS_API_KEY|SCRAPECREATORS_API_KEY"], risk="paid_credits"),
             _command_backend("yt_dlp_cli", "yt-dlp", ["--version"]),
         ],
         "social": [
             _env_backend("x_api", ["X_BEARER_TOKEN"], risk="paid_or_quota_limited"),
             _env_backend("xai_x_search", ["GROK_API_KEY"], risk="model_tool_costs"),
-            _env_backend("scrapecreators_social", ["SCRAPE_CREATORS_API_KEY"], risk="paid_credits"),
+            _env_backend("scrapecreators_social", ["SCRAPE_CREATORS_API_KEY|SCRAPECREATORS_API_KEY"], risk="paid_credits"),
         ],
         "app_store": [
             _env_backend("sonar", ["SONAR_API_KEY"], risk="paid_credits"),
@@ -313,7 +314,7 @@ def provider_groups() -> dict[str, list[BackendStatus]]:
             _cfpb_backend(),
             _env_backend("apify_review_lanes", ["APIFY_TOKEN"], risk="paid_credits"),
             _env_backend("producthunt", ["PRODUCTHUNT_TOKEN"], risk="free_token"),
-            _env_backend("scrapecreators_social", ["SCRAPE_CREATORS_API_KEY"], risk="paid_credits"),
+            _env_backend("scrapecreators_social", ["SCRAPE_CREATORS_API_KEY|SCRAPECREATORS_API_KEY"], risk="paid_credits"),
         ],
         "founder_community": [
             _public_http_backend(
