@@ -12,6 +12,7 @@ import hashlib
 import html
 import html.entities
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -42,6 +43,8 @@ UNICODE_ESCAPES = re.compile(r'(?:\\u[0-9a-fA-F]{4})+')
 SENTENCE = re.compile("[.,;:!?'*\u2019\u2013]*")
 # An escaped line break, tab or quote; any other backslash (`\\_`, `\\u0026`, `\\x26`) hides more of the address.
 ESCAPED_END = re.compile(r'\\+(?:["\snrt]|$)')
+# `A...` and `A\u2026` show a shortened address, so they prove nothing about A.
+SHORTENED = re.compile('[.,;:!?]*(?:[.]{3}|\u2026)')
 TYPOGRAPHIC_ENDS = '\u2014\u2015\u2026\u3002\uff0e\uff61\u3001\uff0c\uff64\uff01\uff1f\uff1b\uff1a\u060c\u061b\u061f\u06d4\u0964'
 
 
@@ -198,6 +201,8 @@ def _ends(c):
 
 def _right_edge_ok(url, text, i):
     """Does the address, ending at text[i], end there rather than run on into a longer one?"""
+    if SHORTENED.match(text, i):
+        return False
     end = SENTENCE.match(text, i).end()
     if end >= len(text) or _ends(text[end]) or ESCAPED_END.match(text, end):
         return True
@@ -237,9 +242,21 @@ def _check_url(url):
         raise ValueError(f'not a URL (needs http:// or https:// and a host): {url}')
 
 
-def _source(root, case_id, relative):
-    relative = _text('source', relative)
-    bad = ValueError(f'source not usable: {relative}; {ACCEPTED}')
+def _from_root(root, written):
+    """The path below ``root`` that ``written`` names, read from root, the current folder or any folder above root.
+
+    The first reading that exists wins; the caller applies every source rule to the result."""
+    for base in (root, Path.cwd(), *root.parents):
+        path = Path(os.path.normpath(base / written))
+        if path != root and path.is_relative_to(root) and os.path.lexists(path):
+            return path.relative_to(root).as_posix()
+    return written
+
+
+def _source(root, case_id, written):
+    written = _text('source', written)
+    bad = ValueError(f'source not usable: {written}; paths are relative to {root}; {ACCEPTED}')
+    relative = _from_root(root, written)
     try:
         path = cases.safe(root, relative)
     except ValueError:
@@ -450,7 +467,7 @@ def main(argv=None):
     parser.add_argument('--case', required=True, help='registered case id')
     for flag, text in HELP.items():
         parser.add_argument('--' + flag, default=None, type=int if flag == 'confidence' else None, help=text)
-    parser.add_argument('--source', action='append', help='reveal: saved research file proving the result, as a path relative to the workspace under market_research/ or cases/<case>/market_research/, or a closed experiment card; repeat per file')
+    parser.add_argument('--source', action='append', help='reveal: saved research file proving the result, as a path relative to the business folder (it holds cases/ and market_research/), under market_research/ or cases/<case>/market_research/, or a closed experiment card; repeat per file')
     parser.add_argument('--url', action='append', help='reveal: whole address found in a source file; repeat per address')
     args = parser.parse_args(argv)
     try:

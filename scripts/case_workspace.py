@@ -1001,7 +1001,11 @@ def _check_budget_name(ref):
 
 def budget_approval(root, case_id, ref):
     """(re-bound reference, approval) of a smoke-test budget file that is approved; ValueError names what is wrong."""
-    _check_budget_name(ref)
+    try:
+        _check_budget_name(ref)
+    except ValueError as exc:
+        raise ValueError(f"{exc}; the card still points to {ref['path']}: plan a new card with `supersedes` set to this card's id "
+                         'and authorization_refs naming the new file') from None
     bound = _bind_file_ref(root, case_id, ref)
     try:
         approval = load(safe(root, bound['path']))

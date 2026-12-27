@@ -120,10 +120,19 @@ def test_page_with_a_planned_card_names_the_approval_command(business):
     plan(business)
     offered = [x for x in commands(blocked()) if 'experiment-approve' in x]
     assert len(offered) == 1
+    assert f'`projects/topic/business-analysis/cases/a/market_research/smoke/{NEW_NAME}`' in blocked()
+    assert (routing.ROOT / f'projects/topic/business-analysis/cases/a/market_research/smoke/{NEW_NAME}').is_file()
     argv = shlex.split(offered[0])[2:]
     argv[argv.index('--workspace') + 1] = str(business)
     assert c.main(argv) == 0
     assert page()['experiment_card'] == 'E-one'
+
+
+@pytest.mark.parametrize('refs', [[], ['x'], [{}], [{'path': '/etc/budget.approval.json'}], None])
+def test_planned_card_with_a_broken_budget_reference_still_answers(business, refs):
+    plan(business)
+    edit_card(business, lambda card: card.update(authorization_refs=refs))
+    assert 'case is not selected' in blocked() and 'approves the budget file of the planned card' in blocked()
 
 
 @pytest.mark.parametrize('running', [False, True])
@@ -204,11 +213,38 @@ def test_selected_case_without_card_keeps_the_strategy_plan_check(business):
 def test_approved_card_does_not_open_other_routes(business):
     plan(business)
     approve(business)
-    for intent, skill, scope in (('gtm-strategy', 'positioning-gtm', 'strategy'),
-                                 ('website-build', 'brand-website-designer-builder', 'execution')):
+    for intent, skill, scope, hint in (('gtm-strategy', 'positioning-gtm', 'strategy', False),
+                                       ('website-build', 'brand-website-designer-builder', 'execution', True)):
         with pytest.raises(ValueError, match='case is not selected') as caught:
             routing.route_request('Go', project='topic', case_id='a', intent=intent, task_scope=scope, check_skill=skill)
-        assert 'smoke' not in str(caught.value)
+        assert ('opens only the test page' in str(caught.value)) is hint
+
+
+def website(case_id='a', request='Build a landing page for the smoke test'):
+    """The message of a request without an intent, which the router reads as a full website."""
+    with pytest.raises(ValueError, match='case is not selected') as caught:
+        routing.route_request(request, project='topic', case_id=case_id)
+    return str(caught.value)
+
+
+def test_landing_page_request_without_an_intent_names_the_smoke_test_way_in(business):
+    assert 'smoke' not in website().lower()  # no card yet: the ordinary refusal
+    plan(business)
+    argv = shlex.split(next(x for x in commands(website()) if 'experiment-approve' in x))[2:]
+    argv[argv.index('--workspace') + 1] = str(business)
+    assert c.main(argv) == 0
+    assert follow_route(website(), 'validation-page')['experiment_card'] == 'E-one'
+    c.add_case(business, 'b', 'B')
+    assert 'smoke' not in website('b').lower()
+
+
+def test_landing_page_for_a_selected_case_also_names_the_way_in(business):
+    plan(business)
+    approve(business)
+    c.select(business, 'a', 'One scope', 'choose-a', 'Founder chose A.')
+    packet = routing.route_request('Build a landing page for the smoke test', project='topic', case_id='a')
+    assert packet['route_id'] == 'website-build' and packet['gate_blocked'] is True and 'experiment_card' not in packet
+    assert follow_route(packet['reason'], 'validation-page')['experiment_card'] == 'E-one'
 
 
 def test_request_that_also_names_a_full_website_stays_blocked_with_a_working_command(business):
@@ -308,9 +344,16 @@ def test_old_approval_name_is_refused_when_approving_and_routing(business, appro
     edit_card(business, lambda card: card.update(authorization_refs=[ref]))
     with pytest.raises(ValueError, match=NEEDS_NEW_FILE):
         approve(business)
+    with pytest.raises(ValueError, match='the card still points to .*budget-approval.json: plan a new card with `supersedes`'):
+        approve(business)
     edit_card(business, lambda card: card.update(status='approved'))
     refused('not a budget approval file')
     assert re.search(NEEDS_NEW_FILE, blocked())
+    assert 'the card still points to' in blocked() and 'plan a new card with `supersedes`' in blocked()
+    c.experiment_plan(business, 'a', draft('E-two', 'message-smoke-test', authorization_refs=[budget_ref(business)],
+                                           supersedes='E-one'), 'plan-2', 'new file')  # what the message says works
+    c.experiment_transition(business, 'a', 'E-two', 'approve', 'approve-2', 'approve')
+    assert page()['experiment_card'] == 'E-two'
 
 
 def test_approval_name_is_covered_by_the_write_and_edit_deny_rules(tmp_path):
@@ -373,8 +416,9 @@ def test_another_card_is_no_budget_approval(business):
 
 @pytest.mark.parametrize('library_id', ['message-smoke-test', 'priced-fake-door'])
 def test_new_card_cannot_use_the_old_approval_name(business, library_id):
-    with pytest.raises(ValueError, match=NEEDS_NEW_FILE):
+    with pytest.raises(ValueError, match=NEEDS_NEW_FILE) as caught:
         plan(business, library_id, name=OLD_NAME)
+    assert 'still points' not in str(caught.value)  # no card exists yet
     assert c.experiment_cards(business, 'a') == []
 
 

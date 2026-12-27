@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from scripts.evidence_scout import import_responders as imp
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -152,3 +154,58 @@ def test_import_cli_default_ledger_resolves_in_workspace(tmp_path):
     assert len(json.loads((kit_dir / 'responders.json').read_text())) == 3
     assert (kit_dir / 'responders.salt').is_file()
     assert not (ROOT / 'cases').exists()
+
+
+def run_import(tmp_path, people, ledger):
+    """Import (email, stage, segment_fit) rows through the command into ``ledger``."""
+    source, card, out = tmp_path / 's.json', tmp_path / 'card.json', tmp_path / 'r.json'
+    source.write_text(json.dumps([{'email': e, 'variant': 'V1', 'channel': 'ads', 'stage': stage, 'segment_fit': fit}
+                                  for e, stage, fit in people]))
+    card.write_text(json.dumps({'variants': ['V1'], 'responders_ref': None}))
+    return subprocess.run([sys.executable, str(ROOT / 'scripts/evidence_scout/import_responders.py'), '--card', str(card),
+                           '--source', str(source), '--preset', 'generic_csv', '--out', str(out), '--responders', str(ledger)],
+                          capture_output=True, text=True)
+
+
+def test_second_import_advances_known_people_and_keeps_later_data(tmp_path):
+    ledger = tmp_path / 'responders.json'
+    first = [('ana@example.org', 'signed_up', ''), ('bo@example.org', 'booked', 'fit'), ('cy@example.org', 'signed_up', ''),
+             ('di@example.org', 'signed_up', '')]
+    done = run_import(tmp_path, first, ledger)
+    assert done.returncode == 0 and 'new people: 4, known people changed: 0' in done.stdout, done.stderr
+    people = json.loads(ledger.read_text())
+    people[2].update(stage='usable_incident', segment_fit='out_of_segment', note='Lost a client in May.')
+    ledger.write_text(json.dumps(people))
+    second = [('ana@example.org', 'booked', 'fit'), ('bo@example.org', 'signed_up', 'unresolved'),
+              ('cy@example.org', 'interviewed', 'fit'), ('di@example.org', 'signed_up', ''), ('ed@example.org', 'signed_up', '')]
+    done = run_import(tmp_path, second, ledger)
+    assert done.returncode == 0 and 'new people: 1, known people changed: 1' in done.stdout, done.stderr
+    assert done.stdout.splitlines()[0] == str(tmp_path / 'r.json')
+    now = json.loads(ledger.read_text())
+    assert [p['id'] for p in now[:4]] == [p['id'] for p in people] and len(now) == 5
+    assert (now[0]['stage'], now[0]['segment_fit']) == ('booked', 'fit')
+    assert now[1] == people[1] and now[2] == people[2] and now[3] == people[3]
+
+
+def test_hand_written_stage_is_never_replaced(tmp_path):
+    ledger = tmp_path / 'responders.json'
+    run_import(tmp_path, [('ana@example.org', 'signed_up', '')], ledger)
+    people = json.loads(ledger.read_text())
+    people[0]['stage'] = 'second interview'
+    ledger.write_text(json.dumps(people))
+    assert 'known people changed: 0' in run_import(tmp_path, [('ana@example.org', 'booked', '')], ledger).stdout
+    assert json.loads(ledger.read_text()) == people
+
+
+@pytest.mark.parametrize('salt', [None, '', '\0' * 33], ids=['missing', 'empty', 'zeroed'])
+def test_ledger_with_people_but_no_salt_is_refused(tmp_path, salt):
+    ledger, salt_file = tmp_path / 'responders.json', tmp_path / 'responders.salt'
+    run_import(tmp_path, [('ana@example.org', 'signed_up', '')], ledger)
+    (tmp_path / 'r.json').unlink()
+    salt_file.unlink() if salt is None else salt_file.write_text(salt)
+    before = ledger.read_bytes()
+    done = run_import(tmp_path, [('ana@example.org', 'booked', '')], ledger)
+    assert done.returncode == 2 and 'counted twice' in done.stderr and str(salt_file) in done.stderr
+    assert 'Nothing was imported' in done.stderr and 'ana@' not in done.stderr
+    assert ledger.read_bytes() == before and not (tmp_path / 'r.json').exists()
+    assert salt_file.exists() is (salt is not None) and (salt is None or salt_file.read_text() == salt)

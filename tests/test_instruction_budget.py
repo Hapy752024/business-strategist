@@ -123,3 +123,9 @@ def test_rule_prose_lives_in_one_place():
     assert promote == {ROUTING}, sorted(promote)
     assert not criteria, criteria
     assert not strays, strays
+
+
+def test_operating_guide_names_the_sparring_and_repository_commands():
+    text = (ROOT / "references/operating-guide.md").read_text(encoding="utf-8")
+    assert "scripts/sparring.py open|reveal|close|decline-gate|commit|resolve|show" in text
+    assert "scripts/project_repo.py init|save|status|check" in text

@@ -141,7 +141,8 @@ ACCEPT = [  # (decoded text, cited address)
     (f'[{A}]({A})', A), (f'[![i](https://cdn.x/i.png)]({A})', A), (f'[a]({A})[b](https://x.com/b)', A),
     (f'[a]({A}), [b](https://x.com/b)', A), (f'[a]({A}) | [b](https://x.com/b)', A), (f'[1]({A})text after', A),
     (f'`{A}`', A), (f'|{A}|b|', A), (f'\u201c{A}\u201d', A), (f'\u300c{A}\u300d', A), (f'{A}\u3002', A),
-    (f'{A}\u2026', A), (f'{A}\u2014more', A), (f'{A},https://x.com/b', A), (f'{A},https://x.com/b', 'https://x.com/b'),
+    (f'{A} \u2026', A), (f'{A} ... more', A), (f'[x]({A})\u2026', A), (f'[x]({A})...', A), (f'{A}.. ', A),
+    (f'{A}\u2026 {A}', A), (f'{A}\u2014more', A), (f'{A},https://x.com/b', A), (f'{A},https://x.com/b', 'https://x.com/b'),
     (f'{A}.)', A), (f"'{A}'", A), (f'**{A}**', A), (f'{A}', A), (f'link:{A}', A), (f'href={A}', A),
     ('https://example.com/?a=1&b=2', 'https://example.com/?a=1&b=2'),
     ('https://example.com/caf\u00e9', 'https://example.com/caf\u00e9'),
@@ -153,6 +154,8 @@ REJECT = [
     ('https://example.com/?a=1&b=2', 'https://example.com/?a=1'),
     ('https://example.com/caf\u00e9', 'https://example.com/caf'),
     ('https://r.com/?u=https://b.com/x', 'https://b.com/x'),
+    # A shortened display form is not the address.
+    *[(f'see {A}{tail}', A) for tail in ('\u2026', '...', '....', '\u2026 here', '... here', '.\u2026', '?...', '...)', '\u2026"', '...bc')],
     *[(f'see {A}{tail} here', A) for tail in ('(b', ',b', ';b', ':b', '&b=1', 'bc', '/', '#x', '%20b', '!b', '$b', "'b", '*b', '.html', '\u00e9')],
 ]
 
@@ -249,14 +252,14 @@ ADDRESSES = [
     'https://example.com/it\u2019s-here', 'https://ca.wikipedia.org/wiki/Paral\u00b7lel', 'http://localhost/new/next/tab/read_',
     # Addresses that contain a listed exception:
     'https://example.com/what?', 'https://example.com/a)b', 'https://example.com/x\u2014y\u2026z\u3002w',
-    'https://example.com/a.)b', 'https://example.com/css?family=Roboto|Open+Sans', 'https://example.com/a,https://x.com/b',
+    'https://example.com/wait...', 'https://example.com/a.)b', 'https://example.com/css?family=Roboto|Open+Sans', 'https://example.com/a,https://x.com/b',
 ]
 # The only ways the rest of an address may begin after an accepted prefix. Each one is forced by an ACCEPT case.
 STOPS = "[.,;:!?'*\u2019\u2013]"
 EXCEPTIONS = {
-    'sentence punctuation ends the address': STOPS + '+$',              # Read A.
+    'sentence punctuation ends the address': r'(?!.*\.\.\.)' + STOPS + '+$',  # Read A.
     'closing bracket without a partner': STOPS + r'*[)\]}]',            # [1](A)text after; A.)
-    'typographic punctuation': STOPS + '*[\u2014\u2026\u3002]',         # A\u2014more
+    'typographic punctuation': STOPS + '*[\u2014\u3002]',               # A\u2014more
     'table separator': STOPS + r'*\|',                                  # |A|b|
     'comma directly before another address': r'[,;]https?://',          # A,https://x.com/b
 }
@@ -629,7 +632,7 @@ def test_cli_unknown_case_exits_2_with_one_line(tmp_path):
 def test_cli_help_explains_every_flag_and_missing_flags_are_named_together(tmp_path):
     h = ' '.join(cli('--help').stdout.split())
     for word in ('founder', 'assistant', 'prediction', 'confidence', 'smoke_test', 'continue', 'done',
-                 'relative to the workspace', 'market_research/', 'closed experiment card', 'decline-gate'):
+                 'relative to the business folder', 'market_research/', 'closed experiment card', 'decline-gate'):
         assert word in h, word
     import argparse
     parser = []
@@ -658,3 +661,60 @@ def test_declined_prediction_lines_read_in_sequence_and_prediction_rejects_stop_
     out = cli('open', '--workspace', str(p), '--case', 'a', '--kind', 'prediction', '--question', 'q', '--position', 'p',
               '--stop-condition', 'x')
     assert out.returncode == 2 and 'stop' in out.stderr
+
+
+def umbrella(tmp_path):
+    from scripts import subprojects
+    root = tmp_path / 'repo/projects/topic'
+    business = Path(subprojects.start(root, 'business', 'T'))
+    c.add_case(business, 'a', 'A')
+    (business / 'market_research').mkdir(exist_ok=True)
+    (business / SRC).write_text(json.dumps({'link': URL}))
+    return business
+
+
+@pytest.mark.parametrize('written', [
+    SRC, './' + SRC, 'business-analysis/' + SRC, 'topic/business-analysis/' + SRC, 'projects/topic/business-analysis/' + SRC,
+    'projects/topic/business-analysis/cases/../' + SRC, '{root}/' + SRC])
+def test_source_path_may_be_written_from_any_folder_above(tmp_path, monkeypatch, written):
+    business = umbrella(tmp_path)
+    monkeypatch.chdir(tmp_path / 'repo')
+    r = s.open_round(business, 'a', **PRED)
+    done = s.reveal(business, 'a', r['id'], result='4%', sources=[written.format(root=business), SRC], urls=[URL])
+    assert done['sources'] == [SRC] and list(done['source_digests']) == [SRC]
+
+
+def test_source_path_may_be_written_from_the_current_folder(tmp_path, monkeypatch):
+    business = umbrella(tmp_path)
+    monkeypatch.chdir(business / 'market_research')
+    r = s.open_round(business, 'a', **PRED)
+    assert s.reveal(business, 'a', r['id'], result='4%', sources=['serper.json'])['sources'] == [SRC]
+
+
+def test_ambiguous_source_path_is_read_from_the_business_root(tmp_path, monkeypatch):
+    business = umbrella(tmp_path)
+    inner = business / 'market_research/market_research'
+    inner.mkdir()
+    (inner / 'serper.json').write_text('{"other": 1}')
+    monkeypatch.chdir(business / 'market_research')  # from here SRC would name the inner file
+    r = s.open_round(business, 'a', **PRED)
+    assert s.reveal(business, 'a', r['id'], result='4%', sources=[SRC], urls=[URL])['sources'] == [SRC]
+
+
+@pytest.mark.parametrize('written', ['business-analysis/project-manifest.json', 'projects/topic/market_research/x.json',
+                                     'projects/topic/business-analysis/market_research/link.json',
+                                     'projects/topic/business-analysis/linked/serper.json',
+                                     'projects/topic/business-analysis/cases/a/market_research/manifest.json',
+                                     'projects/topic/business-analysis/cases/a/sparring-log.json', 'market_research/nope.json'])
+def test_every_way_of_writing_a_path_keeps_the_source_rules(tmp_path, monkeypatch, written):
+    business = umbrella(tmp_path)
+    outside = tmp_path / 'repo/projects/topic/market_research'
+    outside.mkdir()
+    (outside / 'x.json').write_text('{"x": 1}')
+    (business / 'market_research/link.json').symlink_to(outside / 'x.json')
+    (business / 'linked').symlink_to(business / 'market_research')
+    monkeypatch.chdir(tmp_path / 'repo')
+    r = s.open_round(business, 'a', **PRED)
+    with pytest.raises(ValueError, match='accepted sources') as caught:
+        s.reveal(business, 'a', r['id'], result='4%', sources=[written])
+    assert f'paths are relative to {business}' in str(caught.value)

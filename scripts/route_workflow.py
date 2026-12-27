@@ -561,6 +561,16 @@ def _smoke_test_state(project_root: Path, case_id: str) -> tuple[str, str, str]:
     return opened, planned, note
 
 
+def _budget_files(project_root: Path, case_id: str, card_id: str) -> str:
+    """The budget files a card names, each in backticks and from the repository root; '' when it names none."""
+    try:
+        refs = cases.experiment_card(project_root, case_id, card_id)['authorization_refs']
+        paths = [(project_root / ref['path']).relative_to(ROOT) for ref in refs]
+    except (ValueError, KeyError, TypeError, OSError):  # a card edited by hand; experiment-approve says what is wrong
+        return ''
+    return ''.join(f'`{path}` ' for path in paths if path.name == cases.BUDGET_FILE)
+
+
 def _smoke_test_way_in(project: str, project_root: Path, case_id: str) -> str:
     """The sentence a blocked validation page adds: the next command that leads to the page through a smoke test."""
     scope = f'--project {project} --case {case_id or "<id>"}'
@@ -570,7 +580,8 @@ def _smoke_test_way_in(project: str, project_root: Path, case_id: str) -> str:
                 f'"Build the smoke test page" --intent validation-page --task-scope execution '
                 f'--check-skill brand-website-designer-builder {scope}`')
     if planned:
-        return (note + '. Smoke-test way in, without selecting the case: the founder fills in and approves the budget file of the planned card, then run '
+        return (note + '. Smoke-test way in, without selecting the case: the founder fills in and approves the budget file '
+                f'{_budget_files(project_root, case_id, planned)}of the planned card, then run '
                 f'`python3 scripts/case_workspace.py experiment-approve --workspace projects/{project} --case {case_id} '
                 f'--experiment {planned} --decision-id approve-{planned.lower()} --reason "<founder decision>"`')
     return (note + '. Smoke-test way in, without selecting the case: an unchanged smoke-test card with a valid budget approval '
@@ -748,7 +759,9 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
         if commitment and not case_id:
             case_id = (project_state.get('selection') or {}).get('case_id', '')
         if commitment:
-            if selected['id'] == 'validation-page':
+            # A founder who asks for a landing page for the smoke test reaches website-build, which stays blocked.
+            if selected['id'] == 'validation-page' or (
+                    selected['id'] == 'website-build' and any(_smoke_test_state(project_root, case_id)[:2])):
                 way_in = _smoke_test_way_in(project, project_root, case_id)
             try:
                 execution = cases.binding(project_root, case_id)

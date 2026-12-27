@@ -1,6 +1,7 @@
 """Reminders: due commitments at session start, sparring status at skill dispatch."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -488,3 +489,45 @@ def test_dispatch_counts_only_unfinished_rounds(tmp_path):
     assert dispatch(root).startswith('Sparring for case a: 1 open round,')
     s.close_round(root, 'a', g['id'], decision='stop', reason='x')
     assert dispatch(root).startswith('Sparring for case a: 0 open rounds,')
+
+
+def test_due_commitment_in_the_older_business_layout_is_shown(tmp_path):
+    root = tmp_path / 'projects' / 'p' / 'business'
+    c.initialize(root, 'T')
+    c.add_case(root, 'a', 'A')
+    c.add_case(root, 'gone', 'Gone')
+    commit(root, '2026-12-20')
+    commit(root, '2026-12-20', case='gone')
+    manifest = c.read_project(root)
+    manifest['cases']['gone']['retired'] = True
+    (root / 'project-manifest.json').write_text(c.encoded(manifest))
+    text = run_hook(tmp_path)
+    assert '- p/a C-001, due 2026-12-20 (7 days ago): "Call five brokers".' in text and 'gone' not in text
+
+
+def gate(root):
+    return s.open_round(root, 'a', kind='gate', question='q', position='p', stop_condition='s')['id']
+
+
+def test_only_the_latest_gate_round_counts_as_open(tmp_path):
+    root = make_case(tmp_path)
+
+    def count():
+        return int(re.search(r': (\d+) open round', dispatch(root)).group(1))
+    gate(root)
+    assert count() == 1
+    s.decline_gate(root, 'a', reason='decided')
+    assert count() == 0
+    gate(root), gate(root)
+    assert count() == 1
+    s.decline_gate(root, 'a', reason='decided')
+    assert count() == 0
+    done = gate(root)
+    s.reveal(root, 'a', done, result='r', coverage_gap='searched, nothing found')
+    s.close_round(root, 'a', done, decision='continue', reason='x')
+    assert count() == 0
+    gate(root)
+    assert count() == 1
+    s.open_round(root, 'a', kind='prediction', question='q', position='p')
+    assert count() == 2
+    assert [r['status'] for r in s.read_log(root, 'a')['rounds']].count('open') == 5  # the log itself is untouched

@@ -88,10 +88,37 @@ def import_rows(rows: list[dict], mapping: dict, variants: set[str], salt: str =
 
 
 def _ledger_salt(ledger: Path) -> str:
-    path = ledger.with_name(ledger.stem + '.salt')
-    if not path.is_file():
+    path = _salt_path(ledger)
+    if not _stored_salt(path):
         path.write_text(secrets.token_hex(16) + '\n')
-    return path.read_text().strip()
+    return _stored_salt(path)
+
+
+def _salt_path(ledger: Path) -> Path:
+    return ledger.with_name(ledger.stem + '.salt')
+
+
+def _stored_salt(path: Path) -> str:
+    return path.read_text().strip('\0 \t\r\n') if path.is_file() else ''
+
+
+def merge_people(existing: list[dict], imported: list[dict]) -> tuple[list[dict], int, int]:
+    """(ledger rows, new people, changed people). A known person only moves forward; hand-entered data stays."""
+    known = {r.get('id'): r for r in existing}
+    new, changed = [], 0
+    for person in imported:
+        row = known.get(person['id'])
+        if row is None:
+            new.append(person)
+            continue
+        update = {}
+        if row.get('stage') in STAGES and STAGES.index(person['stage']) > STAGES.index(row['stage']):
+            update['stage'] = person['stage']
+        if person['segment_fit'] != 'unresolved' and row.get('segment_fit') in (None, '', 'unresolved'):
+            update['segment_fit'] = person['segment_fit']
+        row.update(update)
+        changed += bool(update)
+    return existing + new, len(new), changed
 
 
 def _cases():
@@ -147,7 +174,7 @@ def main(argv=None) -> int:
     ap.add_argument('--source', required=True, type=Path, help='CSV or JSON export, kept outside projects/')
     ap.add_argument('--preset', required=True, choices=sorted(load_presets()))
     ap.add_argument('--out', required=True, type=Path, help='Result draft for experiment-close')
-    ap.add_argument('--responders', type=Path, help='Responder ledger to append to; defaults to the card responders_ref path')
+    ap.add_argument('--responders', type=Path, help='Responder ledger to update; defaults to the card responders_ref path')
     ap.add_argument('--allow-unmapped', action='store_true')
     a = ap.parse_args(argv)
     if _inside_project(a.source):
@@ -158,6 +185,13 @@ def main(argv=None) -> int:
         return 2
     card = json.loads(a.card.read_text())
     ledger = a.responders or _default_ledger(a.card, card)
+    existing = json.loads(ledger.read_text()) if ledger is not None and ledger.is_file() else []
+    if existing and not _stored_salt(_salt_path(ledger)):
+        print(f'refused: {ledger} already lists people, but its salt {_salt_path(ledger)} is missing or empty. With a new salt every '
+              'person would get a new id and be counted twice. Restore that file from a backup of this computer; it is never saved '
+              'to the project repository. If it is lost, move the ledger aside, put [] in its place, import the full export again '
+              'and copy hand-entered notes over. Nothing was imported.', file=sys.stderr)
+        return 2
     salt = _ledger_salt(ledger) if ledger is not None else secrets.token_hex(16)
     responders, counts, unmapped = import_rows(read_source(a.source), load_presets()[a.preset], set(card['variants']), salt)
     for item in unmapped:
@@ -165,14 +199,15 @@ def main(argv=None) -> int:
     if unmapped and not a.allow_unmapped:
         return 1
     if ledger is not None:
-        existing = json.loads(ledger.read_text()) if ledger.is_file() else []
-        seen = {r.get('id') for r in existing}
-        ledger.write_text(json.dumps(existing + [r for r in responders if r['id'] not in seen], indent=2) + '\n')
+        people, new, changed = merge_people(existing, responders)
+        ledger.write_text(json.dumps(people, indent=2) + '\n')
     a.out.write_text(json.dumps({'counts': counts, 'interpretation': None, 'assumption_updates': [],
                                  'limits': ['Volunteer signups, not customers.'] + (
                                      [f'{len(unmapped)} rows were not mapped and not counted.'] if unmapped else [])},
                                 indent=2) + '\n')
     print(a.out)
+    if ledger is not None:
+        print(f'{ledger}: new people: {new}, known people changed: {changed}')
     return 0
 
 

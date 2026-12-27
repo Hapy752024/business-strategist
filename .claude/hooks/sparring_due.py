@@ -52,7 +52,7 @@ def log_paths(projects: Path) -> tuple[list[Path], list[Path]]:
     except OSError:
         return found, unreadable
     for project in names:
-        for root in (project / 'business-analysis', project):
+        for root in (project / 'business-analysis', project / 'business', project):
             base = root / 'cases'
             try:
                 folders = sorted(e.name for e in os.scandir(base))
