@@ -153,6 +153,42 @@ def test_signup_exports_in_smoke_test_runs_are_never_saved(repo):
     assert 'economics.csv' in names
 
 
+def test_json_signup_exports_are_never_saved_and_are_named_at_session_start(repo):
+    folder = repo / 'cases/a/experiments/smoke [1]'
+    folder.mkdir(parents=True)
+    export = json.dumps([{'email': 'ana@example.com', 'stage': 'signed_up'}])
+    for name in ('signups.json', 'b.JSONL', 'c.ndjson'):
+        (folder / name).write_text(export)
+    kept = {'E-one.json': {'variants': ['Write to hello@example.com for a call']}, 'responders.json': [{'id': 'R-1', 'stage': 'clicked'}]}
+    for name, value in kept.items():
+        (folder / name).write_text(json.dumps(value))
+    (repo / 'contacts.json').write_text(export)  # outside experiment folders nothing changes
+    git(repo, 'add', '-f', 'cases')
+    git(repo, 'commit', '-q', '-m', 'saved by an older version')
+    save(repo, 'x')
+    assert [n for n in tracked(repo) if 'experiments/' in n] == [f'cases/a/experiments/smoke [1]/{n}' for n in sorted(kept)]
+    assert 'contacts.json' in tracked(repo) and (folder / 'signups.json').read_text() == export
+    assert git(repo, 'status', '--porcelain') == ''
+    text = session_start_text(repo)
+    assert 'move them outside projects/' in text and 'signups.json' in text and 'ana@example.com' not in text
+    assert 'cases/a/experiments/smoke [1]/signups.json' in project_repo.secrets_in_history(repo)  # so a push is refused
+    (folder / 'signups.json').write_text('[]')
+    save(repo, 'y')
+    assert 'cases/a/experiments/smoke [1]/signups.json' in tracked(repo)
+
+
+def test_a_sheet_export_that_is_already_tracked_leaves_the_repository(repo):
+    folder = repo / 'business/cases/a/experiments'
+    folder.mkdir(parents=True)
+    (folder / 'signups.csv').write_text('ana@example.com')
+    (folder / '.gitignore').write_text('!*.csv\n')
+    git(repo, 'add', '-f', 'business')
+    git(repo, 'commit', '-q', '-m', 'saved by an older version')
+    save(repo, 'x')
+    assert 'business/cases/a/experiments/signups.csv' not in tracked(repo) and (folder / 'signups.csv').is_file()
+    assert project_repo.secrets_in_history(repo) == ['business/cases/a/experiments/signups.csv']
+
+
 def test_website_cloned_after_init_is_ignored_and_untracked_at_next_save(repo):
     (repo / 'web').mkdir()
     (repo / 'web/page.html').write_text('copied before the clone')

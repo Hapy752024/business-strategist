@@ -122,6 +122,27 @@ def test_event_export_counts_each_person_once_at_furthest_stage():
     assert counts['V1']['ads']['exposed'] == 1 and counts['V1']['ads']['booked'] == 1
 
 
+@pytest.mark.parametrize('preset,row,click,signup', [
+    ('generic_csv', lambda s: {'email': 'a@example.org', 'variant': 'V1', 'channel': 'ads', 'stage': s}, 'clicked', 'signed_up'),
+    ('growthbook', lambda s: {'user_id': 'u1', 'variation_id': 'V1', 'utm_source': 'ads', 'event': s}, 'cta_click', 'signup'),
+    ('posthog', lambda s: {'distinct_id': 'u1', 'event': s, 'properties': {'$feature_flag_response': 'V1', 'utm_source': 'ads'}},
+     'cta_clicked', 'signup_submitted')])
+def test_a_click_is_not_a_response_but_a_signup_is(preset, row, click, signup):
+    people, counts, unmapped = imp.import_rows([row(click)], PRESETS[preset], {'V1'})
+    assert unmapped == [] and people[0]['stage'] == 'clicked'
+    assert (counts['V1']['ads']['clicked'], counts['V1']['ads']['responded']) == (1, 0)
+    _, counts, _ = imp.import_rows([row(click), row(signup)], PRESETS[preset], {'V1'})
+    assert (counts['V1']['ads']['clicked'], counts['V1']['ads']['responded']) == (1, 1)
+
+
+def test_founder_summary_names_clicks_and_signups_apart():
+    from scripts import case_workspace as c
+    stage = {'clicked': 40, 'responded': 8, 'booked': 2}
+    assert c.response_summary({'result': {'counts': {'V1': {'ads': stage}}}}) == '40 clicked, 8 signed up, 2 booked'
+    old = {'responded': 48, 'booked': 2}
+    assert c.response_summary({'result': {'counts': {'V1': {'ads': old}}}}) == '48 responded (clicks and signups), 2 booked'
+
+
 def test_growthbook_control_variant_zero_is_counted():
     rows_ = [{'user_id': 'u1', 'variation_id': 0, 'utm_source': 'ads', 'event': 'signup'}]
     _, counts, unmapped = imp.import_rows(rows_, PRESETS['growthbook'], {'0'})

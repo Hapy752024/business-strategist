@@ -1034,9 +1034,12 @@ def _approval_lines(root, case_id, card):
 
 
 def response_summary(card):
-    """Imported counts in the founder's words; clicks and signups share one stage, so neither is named alone."""
+    """Imported counts in the founder's words. Older imports put clicks and signups in one stage and say so."""
     stages = [stage for variant in (card.get('result') or {}).get('counts', {}).values() for stage in variant.values()]
     responded, booked = (sum(stage.get(key, 0) for stage in stages) for key in ('responded', 'booked'))
+    if stages and all('clicked' in stage for stage in stages):
+        clicked = sum(stage['clicked'] for stage in stages)
+        return f'{clicked} clicked, {responded} signed up, {booked} booked' if clicked or responded else ''
     return f'{responded} responded (clicks and signups), {booked} booked' if responded else ''
 
 

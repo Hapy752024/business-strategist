@@ -3,7 +3,8 @@
 
 Rows are reduced to one person (the preset's id field) at their furthest stage, so
 event-per-row exports count each person once. Counts are cumulative per variant and channel:
-a person who reached `booked` also counts as identified, exposed, responded and eligible.
+a person who reached `booked` also counts as identified, exposed, clicked, responded and eligible.
+A click alone is `clicked`; only a person who left contact details is `responded`.
 Rows with an unknown variant, missing channel or unmapped stage are reported, never counted.
 Names, emails and other identity fields are never copied; responder ids are salted SHA256
 prefixes (salt kept in `responders.salt` beside the ledger) and segment fit is limited to
@@ -23,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SEGMENT_FIT = {'fit', 'out_of_segment', 'unresolved'}
-STAGES = ('identified', 'exposed', 'responded', 'eligible', 'booked', 'attended', 'usable_incident')
+STAGES = ('identified', 'exposed', 'clicked', 'responded', 'eligible', 'booked', 'attended', 'usable_incident')
 
 
 def load_presets(root: Path = ROOT) -> dict:

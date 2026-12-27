@@ -41,7 +41,7 @@ Feed answers to evidence-scout interview-kit mode. A stated price is intent, not
 
 ## Disclosure
 
-A fake door must tell the responder within one step that the product is not yet available, what happens with their data, and offer the interview or waitlist honestly. No fake scarcity, fabricated testimonials, or payment details without the ability to refund.
+A fake door must tell the responder within one step that the product is not yet available, what happens with their data, and offer the interview or waitlist. No fake scarcity, fabricated testimonials, or payment details without the ability to refund.
 
 ## Budget approval
 
@@ -49,7 +49,7 @@ Advertising spend is not pre-authorized. The kit writes a pending `budget.approv
 
 ## Responder to interview funnel
 
-identified → exposed → responded → eligible → booked → attended → usable incident. Keep denominators per variant and channel. Keep the raw signup export outside `projects/`; `responders.json` holds only pseudonyms. Apply `references/interview-recruitment.md` for screening and no-payment rules. Responders are volunteers, not customers; the interview verifies the incident, workaround and spend.
+identified → exposed → clicked → responded → eligible → booked → attended → usable incident. Keep denominators per variant and channel. Keep the raw signup export outside `projects/`; `responders.json` holds only pseudonyms. Apply `references/interview-recruitment.md` for screening and no-payment rules. Responders are volunteers, not customers; interviews verify the incident, workaround and spend.
 
 ## Stop rules
 

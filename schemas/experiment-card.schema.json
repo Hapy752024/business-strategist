@@ -62,7 +62,13 @@
           "type": "integer",
           "minimum": 0
         },
+        "clicked": {
+          "description": "Clicked without leaving contact details, or got further. Absent in older cards, where responded includes clicks.",
+          "type": "integer",
+          "minimum": 0
+        },
         "responded": {
+          "description": "Left contact details.",
           "type": "integer",
           "minimum": 0
         },

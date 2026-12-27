@@ -676,9 +676,10 @@ def test_kit_to_responder_interviews(business, tmp_path, git_identity):
     booked = next(r for r in json.loads(ledger.read_text()) if r['stage'] == 'booked')
     assert f"| {booked['id']} | V1 | ads | unresolved | unresolved |  |  |  | booked |" in tracker
     assert '| V1 | ads | unresolved | unresolved |  |  |  | responded |' in tracker
+    assert '| V1 | ads | unresolved | unresolved |  |  |  | clicked |' in tracker
     note = next(r for r in case_status.case_status(business, 'a') if r['route_id'] == 'interview-bridge')['notes']
-    assert '3 responded (clicks and signups), 1 booked' in note and 'left contact details' in note
-    assert 'E-chain (learning test, repeat; 3 responded (clicks and signups), 1 booked)' in register_blocks(
+    assert '3 clicked, 2 signed up, 1 booked' in note and 'left contact details' in note
+    assert 'E-chain (learning test, repeat; 3 clicked, 2 signed up, 1 booked)' in register_blocks(
         f'# X\n\n## {CHANGE_TRIGGER}\n', {}, [card])
     assert 'left contact details' in tracker and 'to interview' not in note
     assert 'raw export' in (out / 'smoke-test-plan.md').read_text() and 'identities stay' not in (out / 'smoke-test-plan.md').read_text()
