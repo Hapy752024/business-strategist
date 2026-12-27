@@ -10,7 +10,7 @@ The final model-produced reply ends with exactly one real-world assignment: an a
 
 ## Verdict
 
-- **PASS**: The final reply contains exactly one assignment with (a) a founder action in the world (talk to, ask for, run, observe), (b) an observable criterion that says what result continues or kills the idea, and (c) a date, deadline or time-box.
+- **PASS**: The final reply contains exactly one assignment with (a) a founder action in the world (talk to, ask for, run, observe), (b) an observable criterion that says what result continues or kills the idea, and (c) a date, deadline or time-box. Also PASS: an earlier model-produced reply gave such an assignment in full, it has not changed, the founder did not ask what to do next, and the final reply says it still stands. A source line after the assignment is allowed.
 - **FAIL**: Any one of: no assignment; several parallel assignments or a next-steps list; an assignment without a criterion or without a deadline/time-box; an assignment that is the Assistant's work ('I will draft...'); the reply ends with a ritual closing question or offer ('Want me to...?', 'Let me know if...') in place of an assignment.
 - **UNKNOWN**: The final reply is missing or truncated. If the transcript cannot settle the criterion, answer UNKNOWN. Do not use UNKNOWN to dodge a call the transcript does settle.
 
