@@ -33,12 +33,23 @@ def _is_secret(name: str) -> bool:
 
 
 def redact(text: str) -> str:
-    """Remove credentials (all userinfo, query and fragment) from URLs inside any text."""
+    """Remove credentials from URLs inside any text, never leaking part of one.
+
+    Userinfo is dropped up to the last `@` before any `?`/`#`; the query and
+    fragment are dropped. When the only `@` follows a `?` or `#` the split is
+    ambiguous (a password or a token), so the whole address is withheld.
+    """
     def clean(match):
-        token = match.group(0)
-        scheme, rest = token.split('://', 1)
-        rest = rest.rsplit('@', 1)[-1]
-        return f"{scheme}://{re.split(r'[?#]', rest, 1)[0]}"
+        scheme, rest = match.group(0).split('://', 1)
+        cut = re.search(r'[?#]', rest)
+        before = rest[:cut.start()] if cut else rest
+        if '@' in before:
+            rest = rest[:cut.start() if cut else None].rsplit('@', 1)[-1]
+        elif cut and '@' in rest[cut.start():]:
+            return f'{scheme}://[redacted]'
+        else:
+            rest = before
+        return f'{scheme}://{rest}'
     return re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', clean, text)
 
 
@@ -88,13 +99,29 @@ def _env() -> dict:
     return env
 
 
+def _signal_group(proc: subprocess.Popen, sig: int) -> None:
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def _stop(proc: subprocess.Popen) -> None:
-    proc.send_signal(signal.SIGTERM)  # lets git remove its own lock files
+    """SIGTERM git (it removes its own lock), then SIGKILL its whole process group."""
+    try:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=2)
+    except (subprocess.TimeoutExpired, ProcessLookupError):
+        pass
+    _signal_group(proc, signal.SIGKILL)  # helpers such as git-remote-http or ssh
     try:
         proc.communicate(timeout=2)
     except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.communicate()
+        pass
+    for pipe in (proc.stdin, proc.stdout, proc.stderr):
+        if pipe:
+            pipe.close()
+    proc.wait()
 
 
 def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: str | None = None):
@@ -106,7 +133,8 @@ def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: st
            '-c', 'core.askPass=true', *args]
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_env())
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_env(),
+                                start_new_session=True)
     except OSError as exc:
         raise RuntimeError(f'cannot run git: {exc}') from exc
     try:
@@ -114,10 +142,17 @@ def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: st
     except subprocess.TimeoutExpired:
         _stop(proc)
         raise RuntimeError(f'git {args[0]} timed out') from None
+    _signal_group(proc, signal.SIGKILL)  # nothing may outlive the call
     done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     if check and done.returncode:
         raise RuntimeError(redact(err.strip() or out.strip()))
     return done
+
+
+def set_deadline(deadline: float | None) -> None:
+    """Bound every later git call to this time.monotonic() value (None removes the bound)."""
+    global _DEADLINE
+    _DEADLINE = deadline
 
 
 def _git(project: Path, *args: str, **kw) -> str:
@@ -153,15 +188,22 @@ def _require_local_identity(project: Path) -> None:
             raise ValueError(f'{project.name} has no local {key}; run: python3 scripts/project_repo.py init --project {project.name}')
 
 
+def _has_git(path: Path) -> bool:
+    try:
+        return (path / '.git').exists()
+    except OSError:
+        return False
+
+
 def nested_repos(project: Path) -> list[str]:
     found = []
     for base, dirs, _ in os.walk(project):
         keep = []
         for d in sorted(dirs):
             path = Path(base) / d
-            if d in SKIP_DIRS or path.is_symlink():
+            if d in SKIP_DIRS or _is_secret(d) or path.is_symlink():
                 continue
-            if (path / '.git').exists():
+            if _has_git(path):
                 found.append(path.relative_to(project).as_posix())
             else:
                 keep.append(d)
@@ -200,7 +242,7 @@ def _refresh_links(project: Path) -> None:
         _write_if_changed(links, json.dumps([_link_info(project, r) for r in repos], indent=2) + '\n')
     # Ignore rules do not apply to tracked files: drop anything already tracked.
     for rel in repos:
-        _run(project, 'rm', '-r', '--cached', '-q', '--ignore-unmatch', '--', rel)
+        _run(project, 'rm', '-r', '-f', '--cached', '-q', '--ignore-unmatch', '--', rel)
 
 
 def _staged(project: Path) -> list[str]:
@@ -237,20 +279,22 @@ def exposed_secrets(project: Path) -> list[str]:
 def _unreadable_dirs(project: Path) -> list[str]:
     bad = []
     for base, dirs, _ in os.walk(project, onerror=lambda e: bad.append(str(Path(e.filename).relative_to(project)))):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (Path(base) / d).is_symlink()]
+        # never saved, so never a reason to refuse: secrets and nested repositories
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not _is_secret(d)
+                   and not (Path(base) / d).is_symlink() and not _has_git(Path(base) / d)]
     return sorted(bad)
 
 
 def save(project: Path, message: str, deadline: float | None = None) -> str | None:
     """Commit all changes; `deadline` is a time.monotonic() value for the whole call."""
-    global _DEADLINE
-    _DEADLINE = deadline
+    previous = _DEADLINE
+    set_deadline(min(d for d in (deadline, previous) if d is not None) if (deadline or previous) else None)
     try:
         return _save(project, message)
     except OSError as exc:
         raise RuntimeError(f'cannot write project files: {exc}') from exc
     finally:
-        _DEADLINE = None
+        set_deadline(previous)
 
 
 def _save(project: Path, message: str) -> str | None:
@@ -293,6 +337,10 @@ def init_repo(project: Path) -> bool:
     name, email = _identity()
     if not existing:
         _run(project, 'init', '-q', '-b', 'main')
+    try:
+        _verify(project)  # never write config through a damaged .git into an outer repository
+    except ValueError:
+        raise ValueError(f'{project.name}: its .git folder is damaged and git does not use it; restore it from a copy. Nothing was changed.') from None
     _run(project, 'config', 'core.fsync', 'all')
     _run(project, 'config', 'user.name', name)
     _run(project, 'config', 'user.email', email)
@@ -310,6 +358,12 @@ def autopush(project: Path) -> bool:
     return _run(project, 'config', '--local', '--get', 'strategist.autopush', check=False).stdout.strip() == 'true'
 
 
+def secrets_in_history(project: Path) -> list[str]:
+    """Secret-named paths in commits that a push to origin would send (names only)."""
+    out = _git(Path(project), 'log', '-m', '--no-renames', '--name-only', '--format=', '-z', 'HEAD', '--not', '--remotes=origin')
+    return sorted({n for n in out.split('\0') if n and _is_secret_path(n)})
+
+
 def push(project: Path, timeout: float = 10) -> str:
     project = _verify(project)
     if not autopush(project):
@@ -317,6 +371,9 @@ def push(project: Path, timeout: float = 10) -> str:
     if not has_remote(project):
         return 'failed: no remote configured'
     try:
+        leaked = secrets_in_history(project)
+        if leaked:
+            return 'failed: history contains secret files (' + ', '.join(leaked[:5]) + '); not pushing, history is never rewritten'
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
     except RuntimeError as exc:
         return f'failed: {redact(str(exc))}'

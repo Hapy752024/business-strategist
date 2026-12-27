@@ -475,3 +475,132 @@ def test_nested_repo_with_glob_characters_and_no_commits(repo):
     (repo / 'ok.md').write_text('ok')
     save(repo, 'x')
     assert 'ok.md' in tracked(repo) and not [f for f in tracked(repo) if f.startswith('w')]
+
+
+# ---- review round 2 -------------------------------------------------------
+def alive(pid):
+    try:
+        state = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
+    except OSError:
+        return False
+    return state != 'Z'
+
+
+def test_stopped_git_takes_its_children_with_it(repo, tmp_path, monkeypatch):
+    real = shutil.which('git')
+    shim = tmp_path / 'shim'
+    shim.mkdir()
+    pidfile = tmp_path / 'child.pid'
+    (shim / 'git').write_text(f'#!/bin/bash\ncase " $* " in *" add "*) sleep 30 & echo $! > {pidfile}; wait;; esac\nexec {real} "$@"\n')
+    (shim / 'git').chmod(0o755)
+    monkeypatch.setenv('PATH', f'{shim}:{os.environ["PATH"]}')
+    (repo / 'n.md').write_text('n')
+    started = time.monotonic()
+    try:
+        with pytest.raises(RuntimeError, match='timed out'):
+            save(repo, 'x', deadline=time.monotonic() + 1)
+        assert time.monotonic() - started < 7
+        time.sleep(0.3)
+        assert not alive(int(pidfile.read_text()))
+    finally:
+        if pidfile.exists() and alive(int(pidfile.read_text())):
+            os.kill(int(pidfile.read_text()), 9)
+
+
+def test_hook_reports_when_the_server_never_answers(repo, monkeypatch):
+    import socket
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    sock.listen(5)
+    port = sock.getsockname()[1]
+    git(repo, 'remote', 'add', 'origin', f'http://127.0.0.1:{port}/r.git')
+    git(repo, 'config', 'strategist.autopush', 'true')
+    monkeypatch.setenv('STRATEGIST_HOOK_BUDGET', '4')
+    started = time.monotonic()
+    try:
+        text = session_start_text(repo)
+        assert time.monotonic() - started < 10
+        assert 'demo: push failed' in text
+        time.sleep(0.3)
+        assert subprocess.run(['pgrep', '-f', f'127.0.0.1:{port}'], capture_output=True).returncode == 1
+    finally:
+        sock.close()
+
+
+def test_every_git_call_in_the_hook_is_under_the_deadline(repo, tmp_path, monkeypatch):
+    git(repo, 'remote', 'add', 'origin', str(tmp_path / 'nowhere.git'))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    slow_git_shim(tmp_path, monkeypatch, slow_on='remote')
+    monkeypatch.setenv('STRATEGIST_HOOK_BUDGET', '3')
+    started = time.monotonic()
+    session_start_text(repo)
+    assert time.monotonic() - started < 10
+
+
+def test_init_repo_cannot_repair_through_a_damaged_git_dir(tmp_path):
+    outer = tmp_path / 'outer'
+    outer.mkdir()
+    git(outer, 'init', '-q')
+    before = (outer / '.git/config').read_bytes()
+    inner = outer / 'projects/p'
+    (inner / '.git').mkdir(parents=True)
+    (inner / '.git/HEAD').write_text('')
+    with pytest.raises(ValueError, match='damaged'):
+        init_repo(inner)
+    assert (outer / '.git/config').read_bytes() == before
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root ignores permissions')
+def test_unreadable_secret_folder_and_linked_website_folder_do_not_block_save(repo):
+    (repo / '.secrets').mkdir()
+    site = website(repo / 'site')
+    (site / 'priv').mkdir()
+    (site / 'priv/x').write_text('x')
+    (repo / '.secrets').chmod(0)
+    (site / 'priv').chmod(0)
+    (repo / 'n.md').write_text('n')
+    try:
+        assert save(repo, 'x')
+    finally:
+        (repo / '.secrets').chmod(0o755)
+        (site / 'priv').chmod(0o755)
+
+
+def test_staged_then_edited_folder_that_becomes_a_repository_still_saves(repo):
+    (repo / 'w').mkdir()
+    (repo / 'w/x.txt').write_text('one')
+    git(repo, 'add', 'w/x.txt')
+    (repo / 'w/x.txt').write_text('two')
+    git(repo / 'w', 'init', '-q')
+    (repo / 'n.md').write_text('n')
+    assert save(repo, 'x')
+    assert not [f for f in tracked(repo) if f.startswith('w/')]
+
+
+@pytest.mark.parametrize('url, leaked', [
+    ('https://h.invalid/x?token=ab@TAIL', ['TAIL', 'ab']),
+    ('https://h.invalid/x?e=a@b#tok@en', ['tok', 'en', 'a@b']),
+    ('https://u:pa?ss@h.invalid/x', ['pa', 'ss']),
+    ('https://u:pa#ss@h.invalid/x', ['pa', 'ss']),
+    ('https://u:pa/ss@h.invalid/x?q=1', ['pa', 'ss', 'q=1']),
+])
+def test_redact_never_leaks_part_of_a_secret(url, leaked):
+    out = project_repo.redact(url)
+    assert not [x for x in leaked if x in out.replace('https', '')], out
+
+
+def test_redact_keeps_host_for_ordinary_credentialed_url():
+    assert project_repo.redact('https://u:tok@github.invalid/o/r.git?x=1') == 'https://github.invalid/o/r.git'
+
+
+def test_push_refuses_history_containing_secret_paths(repo, tmp_path):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    git(repo, 'add', '-f', '.env.local')
+    git(repo, 'commit', '-qm', 'by hand')
+    save(repo, 'x')  # unstages it again, but history keeps it
+    result = push(repo)
+    assert result.startswith('failed:') and '.env.local' in result and 'SECRET=1' not in result
+    assert git(bare, 'for-each-ref') == ''

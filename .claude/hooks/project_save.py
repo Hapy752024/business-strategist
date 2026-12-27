@@ -29,6 +29,7 @@ def without_repository(projects: Path):
 
 def run(projects: Path, start: float) -> list[str]:
     lines, pushable = [], []
+    project_repo.set_deadline(start + BUDGET - GRACE)  # every git call, not only save
     for path in without_repository(projects):
         lines.append(f"{path.name} has no copy outside this computer (no repository; run project_repo.py init --project {path.name})")
     for path in repositories(projects):
@@ -43,7 +44,7 @@ def run(projects: Path, start: float) -> list[str]:
             project_repo.save(path, "chore: auto-save", deadline=start + BUDGET - GRACE)
             secrets = project_repo.exposed_secrets(path)
             if secrets:
-                lines.append(f"{slug}: secret files kept out of git, but your ignore rules do not cover them: {', '.join(secrets[:5])}")
+                lines.append(f"{slug}: secret files left uncommitted (your ignore rules do not cover them): {', '.join(secrets[:5])}")
         except ValueError as exc:
             lines.append(f"{slug}: NOT saved. {project_repo.redact(str(exc))}")
         except Exception as exc:  # noqa: BLE001 - a hook must never raise
@@ -63,6 +64,7 @@ def run(projects: Path, start: float) -> list[str]:
                 lines.append(f"{path.name}: push {result}; retried at the next start")
         except Exception as exc:  # noqa: BLE001
             lines.append(f"{path.name}: push failed: {project_repo.redact(str(exc))[:200]}")
+    project_repo.set_deadline(None)
     return lines
 
 
