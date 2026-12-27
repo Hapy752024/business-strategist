@@ -189,6 +189,62 @@ def test_url_check_decodes_json_escapes_nested_json_and_html(tmp_path, body, url
             reveal_url(tmp_path, body, url)
 
 
+ENTITY_NAMES = ['section', 'params', 'gtin', 'lt', 'quote', 'sect', 'para', 'gt', 'ltv', 'laquo', 'quot', 'nbsp', 'amp', 'copy']
+
+
+@pytest.mark.parametrize('mode', ['plain', 'json'])
+@pytest.mark.parametrize('name', ENTITY_NAMES)
+def test_entity_look_alikes_in_a_query_do_not_truncate_the_address(tmp_path, mode, name):
+    full = f'https://shop.com/s?a=1&{name}=2'
+    body = full if mode == 'plain' else json.dumps({'u': full})
+    with pytest.raises(ValueError):
+        reveal_url(tmp_path, body, 'https://shop.com/s?a=1', name='x.md' if mode == 'plain' else 'x.json')
+    assert reveal_url(tmp_path, body, full, name='x.md' if mode == 'plain' else 'x.json')['urls'] == [full]
+
+
+@pytest.mark.parametrize('mode', ['plain', 'json'])
+@pytest.mark.parametrize('entity', ['&amp;', '&#38;', '&#x26;'])
+def test_complete_entities_are_decoded(tmp_path, mode, entity):
+    text = f'<a href="https://shop.com/s?a=1{entity}b=2">x</a>'
+    body = text if mode == 'plain' else json.dumps({'u': text})
+    name = 'x.md' if mode == 'plain' else 'x.json'
+    assert reveal_url(tmp_path, body, 'https://shop.com/s?a=1&b=2', name=name)['urls']
+    with pytest.raises(ValueError):
+        reveal_url(tmp_path, body, 'https://shop.com/s?a=1', name=name)
+
+
+@pytest.mark.parametrize('body,url,ok', [
+    (A + '\\nnext line', A, True),
+    ('line ' + A + '\\\nnext', A, True),
+    ('{\\"u\\": \\"' + A + '\\"}', A, True),
+    (A + '\\u0026b=2', A, False),
+    (json.dumps({'p': A + '\\u0026b=2'}), A, False),
+])
+def test_backslash_ends_an_address_unless_it_starts_a_unicode_escape(tmp_path, body, url, ok):
+    if ok:
+        assert reveal_url(tmp_path, body, url, name='x.md')['urls'] == [url]
+    else:
+        with pytest.raises(ValueError):
+            reveal_url(tmp_path, body, url, name='x.md' if body.startswith('http') else 'x.json')
+
+
+def test_deeply_nested_brackets_are_plain_text(tmp_path):
+    assert reveal_url(tmp_path, '[' * 200_000 + ' ' + A, A, name='x.md')['urls'] == [A]
+    assert reveal_url(tmp_path, '[' * 990 + '"' + A + '"' + ']' * 990, A)['urls'] == [A]
+
+
+def test_large_sources_are_checked_quickly(tmp_path):
+    import time
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    (p / 'market_research/many.json').write_text(json.dumps([f'comment {i} &section=1' for i in range(60_000)]))
+    (p / 'market_research/near.md').write_text('https://example.com/ab ' * 220_000)
+    start = time.monotonic()
+    for src in ('many.json', 'near.md'):
+        with pytest.raises(ValueError, match='not found'):
+            s.reveal(p, 'a', r['id'], result='x', sources=['market_research/' + src], urls=[A])
+    assert time.monotonic() - start < 3
+
+
 @pytest.mark.parametrize('content', ['\ufeff', '\u00a0', 'null', '""', '\ufeffnull', ' \u00a0\n'])
 def test_files_with_no_content_are_not_evidence(tmp_path, content):
     p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)

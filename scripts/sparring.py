@@ -10,6 +10,7 @@ import argparse
 import datetime
 import hashlib
 import html
+import html.entities
 import json
 import re
 import sys
@@ -35,6 +36,11 @@ ACCEPTED = ('accepted sources: files under market_research/, files under cases/<
             '(not manifest.json or smoke-kit templates), and closed experiment cards with a result '
             '(cases/<case>/experiments/E-*.json)')
 JSON_DEPTH = 3
+LEFT_SCAN = 4000
+ENTITY = re.compile(r'&(#[0-9]+|#[xX][0-9a-fA-F]+|\w+);')
+UNICODE_ESCAPE = re.compile(r'\\u[0-9a-fA-F]{4}')
+RUN = re.compile(r"[.,;:!?'*]+")
+NEXT_URL = re.compile(r'[,;]https?://')
 SENTENCE = ".,;:!?'*"
 # Characters that end an address without being part of it.
 LEFT_BREAK = set('"\'<>`|()[]{},;')
@@ -136,47 +142,73 @@ def _json_strings(value, depth=JSON_DEPTH):
 
 
 def _parsed(text):
-    """JSON (or JSON Lines) document, else None."""
+    """JSON (or JSON Lines) document, else None; hopelessly nested text counts as plain text."""
     try:
-        return json.loads(text)
-    except ValueError:
-        pass
-    lines = [x for x in text.splitlines() if x.strip()]
-    try:
-        return [json.loads(x) for x in lines] if len(lines) > 1 else None
-    except ValueError:
+        try:
+            return json.loads(text)
+        except ValueError:
+            pass
+        lines = [x for x in text.splitlines() if x.strip()]
+        try:
+            return [json.loads(x) for x in lines] if len(lines) > 1 else None
+        except ValueError:
+            return None
+    except RecursionError:
         return None
 
 
+def _unescape(text):
+    """Decode complete HTML entities (ending in a semicolon) only; `&section=` stays as written."""
+    def one(m):
+        if m.group(1).startswith('#'):
+            return html.unescape(m.group(0))
+        return html.entities.html5.get(m.group(1) + ';', m.group(0))
+    return ENTITY.sub(one, text)
+
+
+def _plain(text):
+    text = text.replace('\\/', '/')
+    return re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)
+
+
 def _searchable(text, doc):
+    strings = None
     if doc is not None:
-        strings = list(_json_strings(doc))
-    else:
-        text = text.replace('\\/', '/')
-        strings = [re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)]
-    return strings + [h for h in map(html.unescape, strings) if h not in strings]
+        try:
+            strings = list(_json_strings(doc))
+        except RecursionError:
+            pass
+    if strings is None:
+        strings = [_plain(text)]
+    return strings + [d for x in strings if (d := _unescape(x)) != x]
 
 
-def _right_edge_ok(url, after):
-    if not after or after[0].isspace() or after[0] in '"<>`|':
+def _right_edge_ok(url, text, i):
+    """Does the address, ending at text[i], end there rather than run on into a longer one?"""
+    if i >= len(text) or text[i].isspace() or text[i] in '"<>`|':
         return True
-    if after[0] in ')]}':
-        return url.count('([{'[')]}'.index(after[0])]) <= url.count(after[0])
-    if ord(after[0]) > 127:
-        return unicodedata.category(after[0])[0] in 'PZ'
-    if re.match(r'[,;]https?://', after):
+    c = text[i]
+    if c in ')]}':
+        return url.count('([{'[')]}'.index(c)]) <= url.count(c)
+    if c == '\\':
+        return not UNICODE_ESCAPE.match(text, i)
+    if ord(c) > 127:
+        return unicodedata.category(c)[0] in 'PZ'
+    if NEXT_URL.match(text, i):
         return True
-    run = re.match(r"[.,;:!?'*]+", after)
-    return bool(run) and _right_edge_ok(url, after[run.end():])
+    run = RUN.match(text, i)
+    return bool(run) and _right_edge_ok(url, text, run.end())
 
 
-def _left_edge_ok(before):
-    run = []
-    for ch in reversed(before):
+def _left_edge_ok(text, start):
+    """The address must not start inside another one (a `://` earlier in the same run)."""
+    for i in range(start - 1, max(start - LEFT_SCAN, 0) - 1, -1):
+        ch = text[i]
         if ch.isspace() or ch in LEFT_BREAK or ord(ch) > 127:
-            break
-        run.append(ch)
-    return '://' not in ''.join(reversed(run))
+            return True
+        if ch == ':' and text.startswith('://', i):
+            return False
+    return True
 
 
 def _occurs(url, texts):
@@ -184,7 +216,7 @@ def _occurs(url, texts):
     for text in texts:
         start = text.find(url)
         while start != -1:
-            if _left_edge_ok(text[:start]) and _right_edge_ok(url, text[start + len(url):]):
+            if _left_edge_ok(text, start) and _right_edge_ok(url, text, start + len(url)):
                 return True
             start = text.find(url, start + 1)
     return False
