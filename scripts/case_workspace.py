@@ -1729,26 +1729,35 @@ def _gate_note(args, shown):
     where = f'--workspace {shlex.quote(str(shown))} --case {shlex.quote(case)}'
     opener, decliner = gate_commands(shown, case)
     offer = f'Open a new gate with `{opener}` or decline it with `{decliner}`, then select with the round it prints.'
-    if not round_id:
-        raise ValueError('Selecting a case needs an argued or declined gate round. ' + offer)
-    rounds = sparring.read_log(args.workspace, case)['rounds']
-    record = next((r for r in rounds if r['id'] == round_id and r['kind'] == 'gate'), None)
-    if record is None:
-        raise ValueError(f'{case} has no gate round {round_id}. ' + offer)
-    if read_project(args.workspace).get('used_gate_rounds', {}).get(case) == round_id:
-        raise ValueError(f'Gate round {round_id} already supported a selection of {case}. ' + offer)
-    if not record['declined'] and record['status'] == 'open':
-        raise ValueError(f'Gate round {round_id} has no evidence yet. Save the strongest counter-evidence under market_research/ '
-                         f'and run `python3 scripts/sparring.py reveal {where} --round {round_id} '
+    rounds = [r for r in sparring.read_log(args.workspace, case)['rounds'] if r['kind'] == 'gate']
+    latest = rounds[-1] if rounds else None
+    given = next((r for r in rounds if r['id'] == round_id), None) if round_id else None
+    if latest is None:
+        raise ValueError((f'{case} has no gate round {round_id}. ' if round_id else
+                          'Selecting a case needs an argued or declined gate round. ') + offer)
+    lead, lid = '', latest['id']
+    if round_id and given is None:
+        lead = f'{case} has no gate round {round_id}. '
+    elif given is not None and given is not latest:
+        lead = f'Gate round {round_id} is superseded by {lid}. '
+    elif not round_id:
+        lead = 'Selecting a case needs an argued or declined gate round. '
+    if not latest['declined'] and latest['status'] == 'open':
+        raise ValueError(lead + f'Round {lid} has no evidence yet: save the strongest counter-evidence under market_research/ '
+                         f'and run `python3 scripts/sparring.py reveal {where} --round {lid} '
                          f'--result "<what the evidence says>" --source <saved file>`.')
-    if not record['declined'] and record['status'] == 'revealed':
-        raise ValueError(f'Gate round {round_id} is revealed but not closed. Ask the founder and run `python3 scripts/sparring.py '
-                         f'close {where} --round {round_id} --decision <continue|change|stop> --reason "<founder reason>"`.')
+    if not latest['declined'] and latest['status'] == 'revealed':
+        raise ValueError(lead + f'Round {lid} is revealed but not closed: ask the founder and run `python3 scripts/sparring.py '
+                         f'close {where} --round {lid} --decision <continue|change|stop> --reason "<founder reason>"`.')
+    if read_project(args.workspace).get('used_gate_rounds', {}).get(case) == lid:
+        raise ValueError(lead + f'Round {lid} already supported a selection of {case}. ' + offer)
     try:
-        sparring.gate_ready(args.workspace, case, round_id)
+        sparring.gate_ready(args.workspace, case, lid)
     except ValueError as exc:
-        raise ValueError(f'{exc}. ' + offer) from exc
-    return f'Argument declined in {round_id}.' if record['declined'] else f'Argued in {round_id}.'
+        raise ValueError(lead + f'{exc}. ' + offer) from exc
+    if given is not latest:
+        raise ValueError(lead + f'Round {lid} can be used: repeat the select command with `--gate-round {lid}`.')
+    return f'Argument declined in {lid}.' if latest['declined'] else f'Argued in {lid}.'
 
 
 def main(argv=None):
@@ -1788,6 +1797,8 @@ def main(argv=None):
                     raise ValueError('--case is required for select')
                 resolve(args.workspace, args.case)
                 if read_project(args.workspace).get('last_selection_decision_id') != args.decision_id:
+                    if safe(args.workspace, f'history/decisions/{args.decision_id}.md').exists():
+                        raise ValueError(f'Decision ID {args.decision_id} was used by an earlier decision. Choose a new --decision-id.')
                     note = _gate_note(args, shown_workspace)
                     reason = reason + ('' if reason[-1] in '.!?' else '.') + ' ' + note
                     gate_round = args.gate_round

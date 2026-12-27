@@ -170,14 +170,14 @@ def test_revealed_round_is_told_to_close(tmp_path):
     assert 'sparring.py close' in out.stderr and f'--round {r["id"]}' in out.stderr and 'sparring.py open' not in out.stderr
 
 
-def test_superseded_and_stopped_rounds_offer_a_new_round_or_decline(tmp_path):
-    p = topic(tmp_path); old = closed_gate(p); closed_gate(p)
-    out = sel(p, 'S', 'd', 'r', '--gate-round', old)
-    assert out.returncode == 2 and 'superseded' in out.stderr and 'sparring.py open' in out.stderr and 'decline-gate' in out.stderr
+def test_stopped_latest_round_offers_a_new_round_or_decline(tmp_path):
+    p = topic(tmp_path); old = closed_gate(p)
     r = s.open_round(p, 'a', **GATE); s.reveal(p, 'a', r['id'], result='x', sources=[SRC])
     s.close_round(p, 'a', r['id'], decision='stop', reason='No.')
     out = sel(p, 'S', 'd', 'r', '--gate-round', r['id'])
-    assert 'stop' in out.stderr and 'decline-gate' in out.stderr
+    assert 'stop' in out.stderr and 'decline-gate' in out.stderr and 'sparring.py open' in out.stderr
+    out = sel(p, 'S', 'd', 'r', '--gate-round', old)
+    assert f'superseded by {r["id"]}' in out.stderr and 'decline-gate' in out.stderr
 
 
 def test_another_cases_round_is_not_accepted(tmp_path):
@@ -251,4 +251,69 @@ def test_printed_commands_walk_from_no_gate_to_a_selection(tmp_path, monkeypatch
     out = go(chosen.replace(' --gate-round R-00N', ''), **{**values, '<id>': 'choose-b'})
     assert out.returncode == 2
     cmds = commands(out.stderr)
-    assert go(next(x for x in cmds if 'decline-gate' in x), **{'<founder reason>': 'Decided.'}).returncode == 0
+    assert go(next(x for x in cmds if 'sparring.py open' in x), **{'<question>': 'Again?', '<position>': 'P.', '<stop condition>': 'S'}).returncode == 0
+    assert go(next(x for x in router_cmds if 'decline-gate' in x), **{'<founder reason>': 'Decided.'}).returncode == 0
+    assert 'Decided.' in json.dumps(s.read_log(p, 'a'))
+    out = go(chosen.replace('R-00N', 'R-003'), **{**values, '<id>': 'choose-c'})
+    assert out.returncode == 0, out.stderr
+
+
+# ---- review round 2: guidance follows the latest gate round ----
+def newer_declined(p):
+    return s.decline_gate(p, 'a', reason='Decided.')['id']
+
+
+def test_superseded_open_round_points_at_the_usable_latest(tmp_path):
+    p = topic(tmp_path); old = s.open_round(p, 'a', **GATE)['id']; new = newer_declined(p)
+    out = sel(p, 'S', 'd', 'r', '--gate-round', old)
+    assert out.returncode == 2 and f'superseded by {new}' in out.stderr and f'--gate-round {new}' in out.stderr
+    assert 'sparring.py reveal' not in out.stderr and 'sparring.py close' not in out.stderr
+
+
+def test_superseded_revealed_round_points_at_the_usable_latest(tmp_path):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **GATE); s.reveal(p, 'a', r['id'], result='x', sources=[SRC])
+    new = newer_declined(p)
+    out = sel(p, 'S', 'd', 'r', '--gate-round', r['id'])
+    assert f'superseded by {new}' in out.stderr and f'--gate-round {new}' in out.stderr and 'sparring.py close' not in out.stderr
+
+
+def test_superseded_closed_round_points_at_the_usable_latest(tmp_path):
+    p = topic(tmp_path); old = closed_gate(p); new = newer_declined(p)
+    out = sel(p, 'S', 'd', 'r', '--gate-round', old)
+    assert f'superseded by {new}' in out.stderr and f'--gate-round {new}' in out.stderr
+
+
+def test_superseded_round_with_open_latest_gets_the_reveal_command(tmp_path):
+    p = topic(tmp_path); old = closed_gate(p); new = s.open_round(p, 'a', **GATE)['id']
+    out = sel(p, 'S', 'd', 'r', '--gate-round', old)
+    assert f'superseded by {new}' in out.stderr and f'sparring.py reveal' in out.stderr and f'--round {new}' in out.stderr
+
+
+def test_no_round_given_while_an_argument_is_in_progress(tmp_path):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **GATE)
+    out = sel(p, 'S', 'd', 'r')
+    assert out.returncode == 2 and 'sparring.py reveal' in out.stderr and f'--round {r["id"]}' in out.stderr
+    assert 'sparring.py open' not in out.stderr
+    s.reveal(p, 'a', r['id'], result='x', sources=[SRC])
+    out = sel(p, 'S', 'd', 'r')
+    assert 'sparring.py close' in out.stderr and 'sparring.py open' not in out.stderr
+
+
+def test_no_round_given_while_the_latest_is_usable(tmp_path):
+    p = topic(tmp_path); rid = closed_gate(p)
+    out = sel(p, 'S', 'd', 'r')
+    assert out.returncode == 2 and f'--gate-round {rid}' in out.stderr and 'sparring.py open' not in out.stderr
+
+
+def test_unknown_round_follows_the_latest(tmp_path):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **GATE)
+    out = sel(p, 'S', 'd', 'r', '--gate-round', 'R-099')
+    assert 'no gate round R-099' in out.stderr and 'sparring.py reveal' in out.stderr and 'sparring.py open' not in out.stderr
+
+
+def test_old_decision_id_with_a_fresh_round_asks_for_a_new_id(tmp_path):
+    p = topic(tmp_path)
+    assert sel(p, 'X', 'd1', 'r', '--gate-round', closed_gate(p)).returncode == 0
+    assert sel(p, 'Y', 'd2', 'r', '--gate-round', newer_declined(p)).returncode == 0
+    out = sel(p, 'Z', 'd1', 'r', '--gate-round', newer_declined(p))
+    assert out.returncode == 2 and 'new --decision-id' in out.stderr
