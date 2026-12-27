@@ -293,13 +293,14 @@ def responder_intake_table(path: Path | None) -> str:
     if not isinstance(rows, list):
         raise SystemExit("--responders must be a JSON list")
     lines = ["", "## Responder intake", "",
-             "Responders are volunteers, not customers. Screen segment fit and a recent incident before counting an interview.",
-             "", "| responder_id | variant | source | segment_fit | recent_incident | booked | attended | usable_incident |",
-             "|---|---|---|---|---|---|---|---|"]
+             "Responders are volunteers, not customers. Screen segment fit and a recent incident before counting an interview. "
+             "Also invite those who responded but did not book.",
+             "", "| responder_id | variant | source | segment_fit | recent_incident | booked | attended | usable_incident | imported_stage |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for row in rows:
         if not isinstance(row, dict):
             raise SystemExit("--responders rows must be JSON objects")
-        lines.append(f"| {row.get('id','?')} | {row.get('variant','?')} | {row.get('source','?')} | unresolved | unresolved |  |  |  |")
+        lines.append(f"| {row.get('id','?')} | {row.get('variant','?')} | {row.get('source','?')} | unresolved | unresolved |  |  |  | {row.get('stage','?')} |")
     return "\n".join(lines) + "\n"
 
 

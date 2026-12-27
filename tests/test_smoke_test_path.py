@@ -10,18 +10,22 @@ from pathlib import Path
 
 import pytest
 
+from scripts import case_status
 from scripts import case_workspace as c
+from scripts import project_repo
 from scripts import route_workflow as routing
 from scripts.evidence_scout import build_smoke_test_kit as kit
 from scripts.evidence_scout import workspace
 from scripts.validate_case_artifacts import load_library, validate_card, validate_library
 from scripts.validate_case_insights import CHANGE_TRIGGER, register_blocks
 from test_experiment_cards import draft, result
+import route_parity
 
 REPO = Path(__file__).resolve().parents[1]
 LEARNING = 'Learning test: recruits people to interview. It cannot pass or fail demand.'
 PAGE = dict(project='topic', intent='validation-page', task_scope='execution',
             check_skill='brand-website-designer-builder')
+APPROVED = {'status': 'approved', 'approved_by': 'founder', 'approved_at': '2026-12-27', 'requested_amount': 50, 'currency': 'EUR'}
 OLD_NAME, NEW_NAME = 'budget-approval.json', 'budget.approval.json'
 
 
@@ -38,11 +42,23 @@ def business(tmp_path, monkeypatch):
     return root
 
 
+@pytest.fixture
+def git_identity(tmp_path, monkeypatch):
+    config = tmp_path / 'config-repo'
+    config.mkdir()
+    for args in (['init', '-q'], ['config', 'strategist.projectName', 'Test Person'],
+                 ['config', 'strategist.projectEmail', 'test@example.com']):
+        subprocess.run(['git', '-C', str(config), *args], check=True)
+    monkeypatch.setenv('GIT_CONFIG_GLOBAL', '/dev/null')
+    monkeypatch.setenv('GIT_CONFIG_NOSYSTEM', '1')
+    monkeypatch.setenv('STRATEGIST_CONFIG_REPO', str(config))
+
+
 def budget_ref(root, name=NEW_NAME):
     relative = f'cases/a/market_research/smoke/{name}'
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({'status': 'approved', 'approved_by': 'founder', 'approved_at': '2026-12-27'}))
+    path.write_text(json.dumps(APPROVED))
     return {'path': relative, 'digest': c.digest(path.read_bytes())}
 
 
@@ -121,6 +137,7 @@ def test_approved_or_running_card_opens_the_page_for_an_unselected_case(business
     assert packet['experiment_card'] == 'E-one' and packet['case_context']['case_id'] == 'a'
     assert c.read_project(business)['selection'] is None
     assert 'references/smoke-test.md' in packet['required_references']
+    assert 'card E-one covers only this test page' in packet['reason']
 
 
 @pytest.mark.parametrize('change', [
@@ -149,11 +166,19 @@ def test_closed_card_does_not_open_the_page(business):
     assert 'case is not selected' in blocked()
 
 
-def test_unreadable_card_keeps_the_present_check(business):
+@pytest.mark.parametrize('content', ['{', '[]', '{}'])
+def test_unreadable_card_is_named_and_does_not_hide_others(business, content):
+    bad = business / 'cases/a/experiments/E-bad.json'
+    bad.parent.mkdir(exist_ok=True)
+    bad.write_text(content)
+    message = blocked()
+    assert 'case is not selected' in message and 'E-bad.json' in message
+    bad.unlink()
     plan(business)
     approve(business)
-    (business / 'cases/a/experiments/E-one.json').write_text('{')
-    assert 'case is not selected' in blocked()
+    bad.write_text(content)
+    packet = page()
+    assert packet['experiment_card'] == 'E-one' and 'E-bad.json' in packet['reason']
 
 
 def test_card_needs_an_explicit_case_and_opens_only_its_own(business):
@@ -249,9 +274,9 @@ def test_page_closes_when_the_approval_no_longer_holds(business, break_it, reaso
 @pytest.mark.parametrize('change,reason', [
     (lambda card: card['authorization_refs'][0].pop('digest'), 'has no digest'),
     (lambda card: card.update(authorization_refs=[]), 'names no budget approval'),
-    (lambda card: card.update(authorization_refs=['x']), 'is missing'),
-    (lambda card: card['authorization_refs'][0].update(path='../outside.json'), 'is missing'),
-    (lambda card: card['authorization_refs'].append({'path': 'cases/a/none.json', 'digest': 'a' * 64}), 'is missing'),
+    (lambda card: card.update(authorization_refs=['x']), 'is malformed'),
+    (lambda card: card['authorization_refs'][0].update(path='../budget.approval.json'), 'case-local'),
+    (lambda card: card['authorization_refs'].append({'path': 'cases/a/budget.approval.json', 'digest': 'a' * 64}), 'is missing'),
 ], ids=['no digest', 'no reference', 'malformed', 'outside the project', 'second one missing'])
 def test_broken_approval_reference_does_not_open_the_page(business, change, reason):
     plan(business)
@@ -273,8 +298,16 @@ def test_planned_replacement_is_offered_and_opens_after_a_broken_approval(busine
     assert page()['experiment_card'] == 'E-two'  # the broken E-one is skipped
 
 
-def test_old_approval_name_keeps_working(business):
-    plan(business, name=OLD_NAME)
+def use_old_name(root):
+    """A card planned before the rename: its reference and file carry the old name and only a status."""
+    ref = budget_ref(root, OLD_NAME)
+    approval_file(root, OLD_NAME).write_text('{"status": "approved"}')
+    edit_card(root, lambda card: card.update(authorization_refs=[ref]))
+
+
+def test_old_approval_name_keeps_working_for_an_existing_card(business):
+    plan(business)
+    use_old_name(business)
     assert approve(business)['authorization_refs'][0]['path'].endswith('/' + OLD_NAME)
     assert page()['experiment_card'] == 'E-one'
 
@@ -293,7 +326,147 @@ def test_approval_name_is_covered_by_the_write_and_edit_deny_rules(tmp_path):
         assert not any(fnmatch.fnmatch(str(out / OLD_NAME), p) for p in patterns)
 
 
+@pytest.mark.parametrize('change,reason', [
+    ({'approved_by': None}, 'approved_by'), ({'approved_by': '  '}, 'approved_by'), ({'approved_at': None}, 'approved_at'),
+    *[({'requested_amount': value}, 'requested_amount') for value in (None, -1, '50', True, float('nan'), float('inf'))],
+])
+def test_each_approval_field_is_required(business, change, reason):
+    plan(business)
+    set_status(approval_file(business), 'approved', **change)
+    with pytest.raises(ValueError, match=reason):
+        approve(business)
+    assert c.experiment_card(business, 'a', 'E-one')['status'] == 'planned'
+    digest = c.digest(approval_file(business).read_bytes())
+    edit_card(business, lambda card: (card.update(status='approved'), card['authorization_refs'][0].update(digest=digest)))
+    refused(reason)
+
+
+def test_all_missing_approval_fields_are_named(business):
+    plan(business)
+    approval_file(business).write_text('{"status": "approved"}')
+    with pytest.raises(ValueError, match='approved_by, approved_at, requested_amount'):
+        approve(business)
+
+
+def test_free_channel_can_be_approved(business):
+    plan(business)
+    set_status(approval_file(business), 'approved', requested_amount=0, currency=None)
+    approve(business)
+    assert page()['experiment_card'] == 'E-one'
+
+
+def test_another_card_is_no_budget_approval(business):
+    c.experiment_plan(business, 'a', draft('E-econ', 'unit-economics-run'), 'plan-econ', 'plan')
+    c.experiment_transition(business, 'a', 'E-econ', 'approve', 'approve-econ', 'approve')
+    path = 'cases/a/experiments/E-econ.json'
+    ref = {'path': path, 'digest': c.digest((business / path).read_bytes())}
+    with pytest.raises(ValueError, match='budget.approval.json'):
+        c.experiment_plan(business, 'a', draft(library_id='message-smoke-test', authorization_refs=[ref]), 'plan-1', 'plan')
+    plan(business)
+    edit_card(business, lambda card: card.update(authorization_refs=[ref]))
+    with pytest.raises(ValueError, match='not a budget approval file'):
+        approve(business)
+    edit_card(business, lambda card: card.update(status='approved'))
+    refused('not a budget approval file')
+
+
+@pytest.mark.parametrize('library_id', ['message-smoke-test', 'priced-fake-door'])
+def test_new_card_cannot_use_the_old_approval_name(business, library_id):
+    with pytest.raises(ValueError, match=r'budget\.approval\.json'):
+        plan(business, library_id, name=OLD_NAME)
+    assert c.experiment_cards(business, 'a') == []
+
+
+def test_other_experiment_types_keep_their_authorization_rule(business):
+    path = business / 'cases/a/market_research/outreach.json'
+    path.write_text('{"status": "approved"}')
+    ref = {'path': 'cases/a/market_research/outreach.json', 'digest': 'a' * 64}
+    c.experiment_plan(business, 'a', draft(library_id='feasibility-check', authorization_refs=[ref]), 'plan-1', 'plan')
+    assert approve(business)['status'] == 'approved'
+    edit_card(business, lambda card: card.update(library_id='message-smoke-test'))
+    refused('not a budget approval file')
+
+
+@pytest.mark.parametrize('old', [False, True])
+def test_approve_prints_who_when_and_how_much(business, capsys, old):
+    plan(business)
+    if old:
+        use_old_name(business)
+    assert c.main(['experiment-approve', '--workspace', str(business), '--case', 'a', '--experiment', 'E-one',
+                   '--decision-id', 'approve-1', '--reason', 'ok']) == 0
+    out = capsys.readouterr().out
+    assert out.startswith('approved\n')
+    assert ('Budget approved by founder on 2026-12-27: 50 EUR' in out) is not old
+    assert ('Budget approved by (not recorded) on (not recorded): (not recorded)' in out) is old
+
+
 # ---- learning tests ----
+
+def closed_learning_card(root):
+    """Reference to a closed learning card with nine bookings."""
+    ledger = root / 'cases/a/market_research/smoke/responders.json'
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text('[{"id": "R-1", "stage": "booked"}]')
+    plan(root, purpose='learning', responders_ref=file_ref(root, 'cases/a/market_research/smoke/responders.json'))
+    approve(root)
+    c.experiment_close(root, 'a', 'E-one', result(5, 4, 'repeat', []), 'close-1', 'close')
+    return {**file_ref(root, 'cases/a/experiments/E-one.json'), 'id': 'E-one'}
+
+
+def file_ref(root, path):
+    return {'path': path, 'digest': c.digest((root / path).read_bytes())}
+
+
+def interview(root, number=1):
+    path = f'cases/a/market_research/interview-{number}.json'
+    (root / path).write_text(json.dumps([{'id': f'IV-{number}'}]))
+    return {**file_ref(root, path), 'id': f'IV-{number}'}
+
+
+def set_assumption(root, status, evidence=(), counter=(), decision='assume-1'):
+    current = c.assumption_register(root, 'a')
+    entry = {k: current['entries'][0][k] for k in c.AUTHORED_ENTRY_FIELDS}
+    entry.update(status=status, evidence_refs=list(evidence), counter_evidence_refs=list(counter), confidence_note='Checked.')
+    return c.publish_assumptions(root, 'a', {'revision': current['revision'], 'owner_module': 'opportunity-risk-designer',
+                                             'entries': [entry]}, decision, 'update')
+
+
+@pytest.mark.parametrize('status,sides', [
+    ('supported', ('L', '')), ('refuted', ('', 'L')), ('refuted', ('L', '')), ('refuted', ('I', 'L')),
+    ('contested', ('I', 'L')), ('contested', ('L', 'I')), ('contested', ('L', 'L')), ('supported', ('L', 'I')),
+])
+def test_register_refuses_a_status_decided_by_a_learning_test(business, status, sides):
+    refs = {'L': [closed_learning_card(business)], 'I': [interview(business)], '': []}
+    with pytest.raises(ValueError, match='people to interview'):
+        set_assumption(business, status, refs[sides[0]], refs[sides[1]])
+    assert c.case_manifest(business, 'a')['decision_kpis']['critical_tested'] == 0
+    assert '| A | 0 of 1 |' in (business / 'README.md').read_text()
+
+
+def test_responder_list_of_a_learning_test_decides_nothing(business):
+    closed_learning_card(business)
+    ref = {**file_ref(business, 'cases/a/market_research/smoke/responders.json'), 'id': 'R-1'}
+    with pytest.raises(ValueError, match='people to interview'):
+        set_assumption(business, 'supported', [ref])
+
+
+@pytest.mark.parametrize('status', ['supported', 'refuted', 'contested', 'unknown'])
+def test_learning_test_may_be_cited_next_to_deciding_evidence(business, status):
+    card, one, two = closed_learning_card(business), interview(business), interview(business, 2)
+    evidence = [card, one] if status in {'supported', 'contested'} else [card]
+    counter = [card, two] if status in {'refuted', 'contested'} else []
+    assert set_assumption(business, status, evidence, counter)['entries'][0]['status'] == status
+    assert c.case_manifest(business, 'a')['decision_kpis']['critical_tested'] == (status != 'unknown')
+
+
+def test_card_without_purpose_still_updates_and_supports(business):
+    plan(business)
+    approve(business)
+    c.experiment_close(business, 'a', 'E-one', result(5, 5), 'close-1', 'close')
+    entry = c.assumption_register(business, 'a')['entries'][0]
+    assert entry['status'] == 'supported' and c.case_manifest(business, 'a')['decision_kpis']['critical_tested'] == 1
+    set_assumption(business, 'supported', entry['evidence_refs'])
+
 
 def build_kit(tmp_path, **extra):
     run = tmp_path / 'run'
@@ -327,8 +500,9 @@ def test_decision_kit_is_unchanged_and_purpose_is_checked(tmp_path):
                   offer='o', segment='s', p_low=0.02, p_high=0.05, out_dir=tmp_path / 'other', purpose='proof')
 
 
-@pytest.mark.parametrize('interpretation,to', [('pass', None), ('stop', 'supported'), ('stop', 'refuted')])
-def test_learning_card_cannot_pass_support_or_refute(business, interpretation, to):
+@pytest.mark.parametrize('interpretation,to', [('pass', None), ('stop', 'supported'), ('stop', 'refuted'),
+                                               ('stop', 'contested'), ('stop', 'unknown')])
+def test_learning_card_cannot_pass_or_change_an_assumption(business, interpretation, to):
     plan(business, purpose='learning')
     approve(business)
     updates = [{'assumption_id': 'A-pay', 'to': to, 'reason': 'x'}] if to else []
@@ -342,7 +516,7 @@ def test_case_insights_label_a_closed_learning_test():
     card = draft(purpose='learning', status='closed', result=result(1, 0, 'repeat', []))
     plain = draft(exp_id='E-two', status='closed', result=result(1, 0, 'repeat', []))
     text = register_blocks(f'# X\n\n## {CHANGE_TRIGGER}\n', {}, [card, plain])
-    assert '- E-one (learning test, repeat): ' in text and '- E-two (repeat): ' in text
+    assert '- E-one (learning test, repeat; 200 responders to interview): ' in text and '- E-two (repeat): ' in text
 
 
 def test_card_without_purpose_keeps_its_earlier_digest():
@@ -360,6 +534,25 @@ def test_library_has_the_responder_interview():
     assert any('incentive' in rule for rule in entry['disclosure_rules'])
 
 
+# ---- routes without an approved card ----
+
+@pytest.mark.parametrize('planned', [False, True])
+def test_routes_without_an_approved_card_match_the_earlier_router(tmp_path, monkeypatch, planned):
+    """The snapshot was written by the router at be66ff2 with route_parity.outcomes; only appended hints may differ."""
+    monkeypatch.setattr(routing, 'ROOT', tmp_path)
+    monkeypatch.setattr(workspace, 'ROOT', tmp_path)
+    route_parity.workspace(tmp_path)
+    if planned:
+        root = tmp_path / 'projects/topic/business-analysis'
+        for case_id in ('a', 'b'):
+            c.publish_assumptions(root, case_id, {'revision': 1, 'owner_module': 'idea-grill', 'entries': [{
+                'id': 'A-pay', 'statement': 'Owners pay.', 'type': 'desirability', 'importance': 'critical', 'status': 'unknown',
+                'evidence_refs': [], 'counter_evidence_refs': [], 'confidence_note': 'Not checked.'}]}, 'seed-' + case_id, 'seed')
+            c.experiment_plan(root, case_id, draft(library_id='message-smoke-test'), 'plan-' + case_id, 'plan')
+    expected = json.loads((REPO / 'tests/fixtures/route-parity-be66ff2.json').read_text())
+    assert route_parity.outcomes(tmp_path) == expected
+
+
 # ---- the whole chain ----
 
 def cli(script, *args):
@@ -369,7 +562,7 @@ def cli(script, *args):
     return done.stdout
 
 
-def test_kit_to_responder_interviews(business, tmp_path):
+def test_kit_to_responder_interviews(business, tmp_path, git_identity):
     run = business / 'cases/a/market_research/pain_points/runs/source'
     run.mkdir(parents=True)
     (run / 'summary.json').write_text(json.dumps({'topic': 'bookkeeping delays', 'customer_segment': 'solo owners'}))
@@ -394,8 +587,21 @@ def test_kit_to_responder_interviews(business, tmp_path):
         writer.writerow({'email': 'booked@example.com', 'name': 'Testperson Booked', 'variant': 'V1', 'channel': 'ads', 'stage': 'booked'})
         writer.writerow({'email': 'signup@example.com', 'name': 'Testperson Signup', 'variant': 'V1', 'channel': 'ads', 'stage': 'signed_up'})
     outcome, ledger = tmp_path / 'result.json', out / 'responders.json'
-    cli('evidence_scout/import_responders.py', '--card', business / 'cases/a/experiments/E-chain.json', '--source', export,
-        '--preset', 'generic_csv', '--out', outcome)
+    # An export put inside the project is refused and, saved before anyone notices, still never reaches the repository.
+    project = tmp_path / 'projects/topic'
+    inside = out / 'signups.csv'
+    inside.write_text(export.read_text())
+    before = ledger.read_text()
+    args = ['--card', business / 'cases/a/experiments/E-chain.json', '--preset', 'generic_csv', '--out', outcome, '--source']
+    done = subprocess.run([sys.executable, str(REPO / 'scripts/evidence_scout/import_responders.py'), *map(str, args), str(inside)],
+                          cwd=REPO, capture_output=True, text=True)
+    assert done.returncode == 2 and 'outside projects/' in done.stderr
+    assert ledger.read_text() == before and not outcome.exists() and not (out / 'responders.salt').exists()
+    project_repo.init_repo(project)
+    cli('evidence_scout/import_responders.py', *args, export)
+    project_repo.save(project, 'after import')
+    assert not subprocess.run(['git', '-C', str(project), 'grep', '-lE', 'example\\.com|Testperson', 'HEAD'],
+                              capture_output=True, text=True).stdout
     outcome.write_text(json.dumps({**json.loads(outcome.read_text()), 'interpretation': 'repeat'}))
     cli('case_workspace.py', 'experiment-close', *case, '--experiment', 'E-chain', '--input', outcome,
         '--decision-id', 'close-chain', '--reason', 'Recruited two people.')
@@ -405,6 +611,12 @@ def test_kit_to_responder_interviews(business, tmp_path):
     cli('evidence_scout/build_interview_kit.py', '--run-dir', run, '--responders', ledger, '--allow-empty-evidence')
     tracker = next(run.glob('interview*/interview-tracker.md')).read_text()
     booked = next(r for r in json.loads(ledger.read_text()) if r['stage'] == 'booked')
-    assert f"| {booked['id']} | V1 | ads | unresolved | unresolved |" in tracker
+    assert f"| {booked['id']} | V1 | ads | unresolved | unresolved |  |  |  | booked |" in tracker
+    assert '| V1 | ads | unresolved | unresolved |  |  |  | responded |' in tracker  # registered, not booked: invite too
+    note = next(r for r in case_status.case_status(business, 'a') if r['route_id'] == 'interview-bridge')['notes']
+    assert '(2 responded, 1 booked)' in note
+    assert 'E-chain (learning test, repeat; 2 responders to interview)' in register_blocks(
+        f'# X\n\n## {CHANGE_TRIGGER}\n', {}, [card])
+    assert 'raw export' in (out / 'smoke-test-plan.md').read_text() and 'identities stay' not in (out / 'smoke-test-plan.md').read_text()
     for text in (tracker, ledger.read_text(), json.dumps(card)):
         assert 'example.com' not in text and 'Testperson' not in text

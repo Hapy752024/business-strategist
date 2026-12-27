@@ -124,11 +124,12 @@ at one-sided 95% confidence and 80% power. {sample_note}
 Show within one step after the call to action: the offer is being evaluated and not yet available, what happens with the data, and the interview booking option.
 
 ## Budget approval
-See `budget.approval.json`; status pending. Only the founder edits that file. The experiment cannot be approved until its status is approved.
+See `budget.approval.json`; status pending. Only the founder edits that file: `status`, `approved_by`, `approved_at` and
+`requested_amount` (0 for a free channel). The experiment cannot be approved until its status is approved.
 
 ## Responder to interview funnel
 identified → exposed → responded → eligible → booked → attended → usable incident. Import results with
-`import_responders.py`; identities stay in `responders.json` and never enter case state.
+`import_responders.py`. Keep the raw export (names, emails) outside `projects/`; `responders.json` holds only pseudonyms.
 
 ## Stop rules
 {card['kill_rule']} Also stop when the approved budget or window is spent,{shortfall} responders are out of segment, or the segment consistently reports a different pain.

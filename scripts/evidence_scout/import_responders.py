@@ -7,7 +7,8 @@ a person who reached `booked` also counts as identified, exposed, responded and 
 Rows with an unknown variant, missing channel or unmapped stage are reported, never counted.
 Names, emails and other identity fields are never copied; responder ids are salted SHA256
 prefixes (salt kept in `responders.salt` beside the ledger) and segment fit is limited to
-fit / out_of_segment / unresolved.
+fit / out_of_segment / unresolved. The raw export holds names and emails: keep it outside `projects/`,
+because project folders are saved to a repository. A source inside a project folder is refused.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import secrets
 import sys
 from pathlib import Path
@@ -92,6 +94,29 @@ def _ledger_salt(ledger: Path) -> str:
     return path.read_text().strip()
 
 
+def _cases():
+    try:
+        from scripts import case_workspace as cases
+    except ModuleNotFoundError:
+        sys.path.insert(0, str(ROOT))
+        from scripts import case_workspace as cases
+    return cases
+
+
+def _inside_project(source: Path) -> bool:
+    """True when the path, as given or with symlinks resolved, lies in projects/ or any project workspace."""
+    folders = (ROOT / 'projects', (ROOT / 'projects').resolve())
+    for path in (Path(os.path.abspath(source)), source.resolve()):
+        if any(path.is_relative_to(folder) for folder in folders):
+            return True
+        try:
+            if _cases().locate_publication(path.parent):
+                return True
+        except ValueError:  # a damaged or migrating project is still a project
+            return True
+    return False
+
+
 def _default_ledger(card_path: Path, card: dict) -> Path | None:
     ref = card.get('responders_ref')
     if not ref:
@@ -99,11 +124,7 @@ def _default_ledger(card_path: Path, card: dict) -> Path | None:
     path = Path(ref['path'])
     if path.is_absolute():
         return path
-    try:
-        from scripts import case_workspace as cases
-    except ModuleNotFoundError:
-        sys.path.insert(0, str(ROOT))
-        from scripts import case_workspace as cases
+    cases = _cases()
     owner = cases.locate(card_path.absolute().parent)
     if owner is None:
         raise SystemExit('card is outside a business workspace; pass --responders explicitly')
@@ -123,12 +144,17 @@ def read_source(path: Path) -> list[dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--card', required=True, type=Path, help='Draft or published experiment card JSON')
-    ap.add_argument('--source', required=True, type=Path, help='CSV or JSON export')
+    ap.add_argument('--source', required=True, type=Path, help='CSV or JSON export, kept outside projects/')
     ap.add_argument('--preset', required=True, choices=sorted(load_presets()))
     ap.add_argument('--out', required=True, type=Path, help='Result draft for experiment-close')
     ap.add_argument('--responders', type=Path, help='Responder ledger to append to; defaults to the card responders_ref path')
     ap.add_argument('--allow-unmapped', action='store_true')
     a = ap.parse_args(argv)
+    if _inside_project(a.source):
+        print(f'refused: {a.source} is inside a project folder, which is saved to a repository, and a raw export holds names and '
+              f'emails. Move it outside projects/, for example to ~/private-exports/{a.source.name}, and pass that path as --source. '
+              'Nothing was imported.', file=sys.stderr)
+        return 2
     card = json.loads(a.card.read_text())
     ledger = a.responders or _default_ledger(a.card, card)
     salt = _ledger_salt(ledger) if ledger is not None else secrets.token_hex(16)

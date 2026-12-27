@@ -46,6 +46,29 @@ def test_import_strips_identity_fields():
     assert responders[0]['id'].startswith('R-') and responders[0]['id'] == imp.import_rows(rows(), PRESETS['generic_csv'], {'V1', 'V2'})[0][0]['id']
 
 
+def test_import_refuses_a_source_inside_a_project_folder(tmp_path):
+    from scripts import case_workspace as c
+    ws = tmp_path / 'ws'
+    c.initialize(ws, 'W')
+    inside = ws / 'signups.csv'
+    inside.write_text('email,variant,channel,stage\nana@example.com,V1,ads,booked\n')
+    outside = tmp_path / 'link.csv'
+    outside.symlink_to(inside)
+    real = tmp_path / 'real.csv'
+    real.write_text(inside.read_text())
+    link_in = ws / 'link-in.csv'
+    link_in.symlink_to(real)
+    card, ledger, out = tmp_path / 'card.json', tmp_path / 'responders.json', tmp_path / 'r.json'
+    card.write_text(json.dumps({'variants': ['V1'], 'responders_ref': None}))
+    ledger.write_text('[]')
+    for source in (inside, outside, link_in, ROOT / 'projects/some-topic/signups.csv'):
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts/evidence_scout/import_responders.py'), '--card', str(card),
+                               '--source', str(source), '--preset', 'generic_csv', '--out', str(out), '--responders', str(ledger)],
+                              capture_output=True, text=True)
+        assert done.returncode == 2 and 'outside projects/' in done.stderr and 'ana@example.com' not in done.stderr
+        assert not out.exists() and ledger.read_text() == '[]' and not (tmp_path / 'responders.salt').exists()
+
+
 def test_presets_cover_named_sources():
     assert {'generic_csv', 'growthbook', 'posthog'} <= set(PRESETS)
 

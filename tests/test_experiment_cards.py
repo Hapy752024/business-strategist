@@ -34,7 +34,7 @@ def draft(exp_id='E-one', library_id='unit-economics-run', **extra):
 def approval(p, status='approved'):
     path = p / 'cases/a/market_research/smoke/budget.approval.json'
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({'status': status}))
+    path.write_text(json.dumps({'status': status, 'approved_by': 'founder', 'approved_at': '2026-12-27', 'requested_amount': 0}))
     return {'path': 'cases/a/market_research/smoke/budget.approval.json', 'digest': c.digest(path.read_bytes())}
 
 

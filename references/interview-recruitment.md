@@ -16,7 +16,7 @@ Primary guidance checked 2026-09-13: [GOV.UK: find research participants](https:
 
 ## Choose a route that reaches the actual segment
 
-First route: people who registered on a disclosed smoke test (route `smoke-test-design`), not the founder's contacts. If the market is too small or a page cannot reach it, use another route and record why (`sparring.py commit --method other_interview --why-not-smoke-test "<reason>"`).
+If demand or the message is the open question, first interview people who registered on a disclosed smoke test (route `smoke-test-design`), not the founder's contacts. If the market is too small, a page cannot reach it or every buyer can be listed, go direct and record why: `python3 scripts/sparring.py commit --workspace projects/<slug> --case <id> --action "<action>" --due <YYYY-MM-DD> --stop-if "<result>" --method other_interview --why-not-smoke-test "<reason>"`.
 
 Compare the other routes by fit: public business contacts; brief visits to accessible business premises; opt-in forwarding by an association, supplier or adviser; moderator-approved niche community posts; a useful ungated resource with an optional interview invitation; participant-forwarded invitations; or an honest pre-launch page supplied by a specific distribution channel. Paid recruitment advertising is distinct from paying interviewees, but requires its own budget and platform suitability. A founder with no audience cannot reproduce an audience-driven launch merely by copying its page.
 

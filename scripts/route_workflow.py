@@ -509,69 +509,71 @@ def _gate_matched_routes(packet: dict[str, Any], others: list[dict[str, Any]], o
             return
 
 
-SMOKE_TEST_PAGE_CARDS = ('message-smoke-test', 'priced-fake-door')
-
-
-def _smoke_test_cards(project_root: Path, case_id: str, statuses: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The case's smoke-test cards in one of ``statuses`` that are unchanged since planning."""
-    try:
-        cards = cases.experiment_cards(project_root, case_id) if case_id else []
-    except ValueError:  # unknown case or unreadable card: the ordinary checks answer
-        return []
-    return [card for card in cards
-            if isinstance(card, dict) and card.get('status') in statuses and card.get('library_id') in SMOKE_TEST_PAGE_CARDS
-            and all(key in card for key in cases.FROZEN_FIELDS) and card.get('frozen_digest') == cases.frozen_digest(card)]
-
-
 def _approval_problem(project_root: Path, case_id: str, card: dict[str, Any]) -> str:
     """Why the budget approval stored by experiment-approve no longer holds, else ''."""
     refs = card.get('authorization_refs')
     if not isinstance(refs, list) or not refs:
         return f"card {card['id']} names no budget approval"
     for ref in refs:
-        try:
-            current = cases._bind_file_ref(project_root, case_id, ref)
-        except ValueError:
-            return f"the budget approval of card {card['id']} is missing"
+        if not isinstance(ref, dict):
+            return f"the budget approval reference of card {card['id']} is malformed"
         if not ref.get('digest'):
             return f"the budget approval reference of card {card['id']} has no digest"
         try:
-            approval = cases.load(project_root / ref['path'])
-        except ValueError:
-            approval = None
-        if not isinstance(approval, dict) or approval.get('status') != 'approved':
-            return f"the budget approval of card {card['id']} is not approved"
+            current, _ = cases.budget_approval(project_root, case_id, ref)
+        except ValueError as exc:
+            return f"card {card['id']}: {exc}"
         if current['digest'] != ref['digest']:
             return f"the budget approval of card {card['id']} changed after experiment-approve"
     return ''
 
 
-def _open_smoke_test_card(project_root: Path, case_id: str) -> tuple[str, str]:
-    """(ID of the first approved or running card whose budget approval holds, ''), else ('', first problem or '')."""
-    problems = []
-    for card in _smoke_test_cards(project_root, case_id, ('approved', 'running')):
-        problem = _approval_problem(project_root, case_id, card)
-        if not problem:
-            return card['id'], ''
-        problems.append(problem)
-    return '', problems[0] if problems else ''
+def _smoke_test_state(project_root: Path, case_id: str) -> tuple[str, str, str]:
+    """(card that opens the test page, planned card, note on refused and unreadable cards) of a case; '' for none.
+
+    Only smoke-test cards unchanged since planning count; the first by card ID wins."""
+    try:
+        folder = cases.resolve(project_root, case_id) / cases.EXPERIMENTS if case_id else None
+    except ValueError:  # unknown case: the ordinary checks answer
+        folder = None
+    opened = planned = problem = ''
+    unreadable = []
+    for path in sorted(folder.glob('E-*.json')) if folder else []:
+        try:
+            card = cases.load(path)
+        except (ValueError, OSError):
+            card = None
+        if not isinstance(card, dict) or not isinstance(card.get('id'), str):
+            unreadable.append(path.name)
+            continue
+        if (card.get('library_id') not in cases.SMOKE_TEST_CARDS or any(key not in card for key in cases.FROZEN_FIELDS)
+                or card.get('frozen_digest') != cases.frozen_digest(card)):
+            continue
+        if card.get('status') == 'planned':
+            planned = planned or card['id']
+        elif card.get('status') in ('approved', 'running') and not opened:
+            refusal = _approval_problem(project_root, case_id, card)
+            opened = '' if refusal else card['id']
+            problem = problem or refusal
+    note = f'. The smoke-test card does not open the page: {problem}' if problem and not opened else ''
+    if unreadable:
+        note += '. Unreadable experiment card ignored: ' + ', '.join(unreadable)
+    return opened, planned, note
 
 
 def _smoke_test_way_in(project: str, project_root: Path, case_id: str) -> str:
     """The sentence a blocked validation page adds: the next command that leads to the page through a smoke test."""
     scope = f'--project {project} --case {case_id or "<id>"}'
-    opened, problem = _open_smoke_test_card(project_root, case_id)
+    opened, planned, note = _smoke_test_state(project_root, case_id)
     if opened:
-        return ('. The approved smoke-test card opens only the test page: `python3 scripts/route_workflow.py '
+        return (note + '. The approved smoke-test card opens only the test page: `python3 scripts/route_workflow.py '
                 f'"Build the smoke test page" --intent validation-page --task-scope execution '
                 f'--check-skill brand-website-designer-builder {scope}`')
-    problem = f'. The smoke-test card does not open the page: {problem}' if problem else ''
-    planned = next((card['id'] for card in _smoke_test_cards(project_root, case_id, ('planned',))), '')
     if planned:
-        return (problem + '. Smoke-test way in, without selecting the case: the founder fills in and approves the budget file of the planned card, then run '
+        return (note + '. Smoke-test way in, without selecting the case: the founder fills in and approves the budget file of the planned card, then run '
                 f'`python3 scripts/case_workspace.py experiment-approve --workspace projects/{project} --case {case_id} '
                 f'--experiment {planned} --decision-id approve-{planned.lower()} --reason "<founder decision>"`')
-    return (problem + '. Smoke-test way in, without selecting the case: an unchanged smoke-test card with a valid budget approval '
+    return (note + '. Smoke-test way in, without selecting the case: an unchanged smoke-test card with a valid budget approval '
             'opens this page; design one with '
             f'`python3 scripts/route_workflow.py "Design a smoke test" --intent smoke-test-design --task-scope strategy '
             f'--check-skill opportunity-risk-designer {scope}`')
@@ -722,10 +724,11 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
     smoke_card = way_in = ''
     if modern and selected['id'] == 'validation-page':
         # A disclosed test page is a way to find out, not a commitment: an approved card opens it for its own case only.
-        smoke_card, _ = _open_smoke_test_card(project_root, case_id)
+        smoke_card, _, note = _smoke_test_state(project_root, case_id)
         if smoke_card:
             commitment = False
             packet['experiment_card'] = smoke_card
+            packet['reason'] += f'; card {smoke_card} covers only this test page{note}'
     if project and commitment and not modern and ((project_root / cases.PROJECT).exists() or (project_root / PAIN_GATE_MANIFEST_REL).exists()):
         packet.update(gate_blocked=True, gate='migration_required', first_skill=skill,
                       reason=reason + '; new execution requires explicit case-layout migration')

@@ -830,6 +830,23 @@ def check_register_ref(root, case_id, ref, pending=None):
         raise ValueError(f"register reference id {ref['id']} does not resolve in {path}")
 
 
+def _check_learning_refs(root, case_id, entry, ledgers):
+    """Refuse a status whose deciding references all come from learning tests (their cards or responder lists)."""
+    def learning(ref):
+        try:
+            data = load(safe(root, ref['path']))
+        except ValueError:  # JSON lines
+            data = None
+        return ref['path'] in ledgers or (isinstance(data, dict) and 'library_id' in data
+                                              and data.get('purpose') == 'learning')
+
+    evidence, counter = entry['evidence_refs'], entry['counter_evidence_refs']
+    deciding = {'supported': [evidence], 'refuted': [counter or evidence], 'contested': [evidence, counter]}
+    if any(side and all(map(learning, side)) for side in deciding.get(entry['status'], [])):
+        raise ValueError(f"{entry['id']}: a learning test only finds people to interview and cannot make an assumption "
+                         f"{entry['status']}; cite reviewed interviews or a decision test, with the learning test as context")
+
+
 def _riskiest(entries):
     open_entries = [e for e in entries if e['status'] in {'unknown', 'contested'}]
     return [e['id'] for e in sorted(open_entries, key=lambda e: (IMPORTANCE_RANK[e['importance']],
@@ -853,6 +870,8 @@ def _apply_register_draft(root, case_id, current, draft, owner, *, reason, histo
     if not isinstance(entries, list):
         raise ValueError('register entries must be a list')
     previous = {e['id']: e for e in current['entries']}
+    ledgers = {card['responders_ref']['path'] for card in experiment_cards(root, case_id)
+               if card.get('purpose') == 'learning' and card.get('responders_ref')}
     authored_ids = []
     stamp = now()
     nxt = []
@@ -862,6 +881,7 @@ def _apply_register_draft(root, case_id, current, draft, owner, *, reason, histo
         authored_ids.append(authored['id'])
         for ref in authored['evidence_refs'] + authored['counter_evidence_refs']:
             check_register_ref(root, case_id, ref, pending)
+        _check_learning_refs(root, case_id, authored, ledgers)
         old = previous.get(authored['id'])
         if authored['status'] == 'refuted' and (old is None or old['status'] != 'refuted') and owner != REFUTING_MODULE:
             raise ValueError(f'only {REFUTING_MODULE} may refute an assumption')
@@ -908,6 +928,8 @@ def publish_assumptions(root, case_id, draft, decision_id, reason):
 
 
 EXPERIMENTS = 'experiments'
+SMOKE_TEST_CARDS = ('message-smoke-test', 'priced-fake-door')
+BUDGET_FILE, OLD_BUDGET_FILE = 'budget.approval.json', 'budget-approval.json'
 FROZEN_FIELDS = ('hypothesis', 'kill_rule', 'sample_plan', 'variants')
 
 
@@ -959,6 +981,40 @@ def _bind_file_ref(root, case_id, ref):
     return {'path': ref['path'], 'digest': digest(target.read_bytes())}
 
 
+def budget_approval(root, case_id, ref):
+    """(re-bound reference, approval) of a smoke-test budget file that is approved; ValueError names what is wrong."""
+    bound = _bind_file_ref(root, case_id, ref)
+    name = Path(bound['path']).name
+    if name not in {BUDGET_FILE, OLD_BUDGET_FILE}:
+        raise ValueError(f"not a budget approval file: {bound['path']}; a smoke test needs {BUDGET_FILE}")
+    try:
+        approval = load(safe(root, bound['path']))
+    except ValueError:
+        approval = None
+    if not isinstance(approval, dict) or approval.get('status') != 'approved':
+        raise ValueError('authorization is not approved: ' + bound['path'])
+    if name == BUDGET_FILE:  # files under the old name never had to carry these
+        missing = [key for key in ('approved_by', 'approved_at')
+                   if not isinstance(approval.get(key), str) or not approval[key].strip()]
+        amount = approval.get('requested_amount')
+        if type(amount) not in {int, float} or not 0 <= amount < float('inf'):
+            missing.append('requested_amount (a number of 0 or more)')
+        if missing:
+            raise ValueError(f"budget approval {bound['path']} lacks: {', '.join(missing)}")
+    return bound, approval
+
+
+def _approval_lines(root, case_id, card):
+    """Who approved a smoke test, when and how much, to read back to the founder."""
+    lines = []
+    for ref in card['authorization_refs'] if card['library_id'] in SMOKE_TEST_CARDS else []:
+        approval = budget_approval(root, case_id, ref)[1]
+        by, at, amount = (approval.get(key) if approval.get(key) is not None else '(not recorded)'
+                          for key in ('approved_by', 'approved_at', 'requested_amount'))
+        lines.append(f"Budget approved by {by} on {at}: {amount} {approval.get('currency') or ''}".rstrip())
+    return lines
+
+
 def _publish_case_files(root, case_id, outputs, decision_id, reason, project, cm=None):
     cm = copy.deepcopy(cm or case_manifest(root, case_id))
     cm['manifest_revision'] += 1
@@ -981,6 +1037,9 @@ def experiment_plan(root, case_id, draft, decision_id, reason):
         card = {**draft, 'status': 'planned', 'result': None}
         card['frozen_digest'] = frozen_digest(card) if all(k in card for k in FROZEN_FIELDS) else None
         _check_card(card)
+        for ref in card['authorization_refs'] if card['library_id'] in SMOKE_TEST_CARDS else []:
+            if Path(ref['path']).name != BUDGET_FILE:
+                raise ValueError(f"a new smoke test needs its budget approval in a file named {BUDGET_FILE}, not {ref['path']}")
         path = _card_path(case_id, card['id'])
         if safe(root, path).exists():
             raise ValueError('experiment already exists: ' + card['id'] + '; supersede it with a new card')
@@ -1015,6 +1074,9 @@ def experiment_transition(root, case_id, exp_id, action, decision_id, reason):
                     raise ValueError('this experiment type needs an authorization reference before approval')
                 bound = []
                 for ref in card['authorization_refs']:
+                    if card['library_id'] in SMOKE_TEST_CARDS:
+                        bound.append(budget_approval(root, case_id, ref)[0])
+                        continue
                     ref = _bind_file_ref(root, case_id, ref)
                     if json.loads(safe(root, ref['path']).read_text()).get('status') != 'approved':
                         raise ValueError('authorization is not approved: ' + ref['path'])
@@ -1061,10 +1123,9 @@ def experiment_close(root, case_id, exp_id, result, decision_id, reason):
         _check_card(closed)
         if result['interpretation'] is None:
             raise ValueError('closing an experiment needs an interpretation')
-        if card.get('purpose') == 'learning' and (result['interpretation'] == 'pass' or any(
-                update['to'] in {'supported', 'refuted'} for update in result['assumption_updates'])):
-            raise ValueError('a learning test cannot pass or fail demand: close it as pivot, repeat or stop, and let the '
-                             'responder interviews support or refute the assumption')
+        if card.get('purpose') == 'learning' and (result['interpretation'] == 'pass' or result['assumption_updates']):
+            raise ValueError('a learning test finds people to interview and changes no assumption: close it as pivot, repeat or '
+                             'stop with empty assumption_updates; the reviewed interviews decide the assumption')
         if result['interpretation'] == 'pass' and not _meets_threshold(card, result['counts']):
             raise ValueError('pass below predeclared threshold')
         card_path = _card_path(case_id, exp_id)
@@ -1831,7 +1892,11 @@ def main(argv=None):
                 raise ValueError('--input required')
             print(experiment_plan(args.workspace, args.case, load(args.input), args.decision_id, args.reason)['id'])
         elif args.action in {'experiment-approve', 'experiment-start'}:
-            print(experiment_transition(args.workspace, args.case, args.experiment, args.action.split('-')[1], args.decision_id, args.reason)['status'])
+            card = experiment_transition(args.workspace, args.case, args.experiment, args.action.split('-')[1], args.decision_id, args.reason)
+            print(card['status'])
+            if args.action == 'experiment-approve':
+                for line in _approval_lines(args.workspace, args.case, card):
+                    print(line)
         elif args.action == 'experiment-close':
             if args.input is None:
                 raise ValueError('--input required')
