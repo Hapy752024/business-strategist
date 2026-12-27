@@ -294,7 +294,7 @@ def responder_intake_table(path: Path | None) -> str:
         raise SystemExit("--responders must be a JSON list")
     lines = ["", "## Responder intake", "",
              "Responders are volunteers, not customers. Screen segment fit and a recent incident before counting an interview. "
-             "Also invite those who responded but did not book.",
+             "Responses are clicks and signups: also invite those who left contact details but did not book.",
              "", "| responder_id | variant | source | segment_fit | recent_incident | booked | attended | usable_incident | imported_stage |",
              "|---|---|---|---|---|---|---|---|---|"]
     for row in rows:

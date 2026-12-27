@@ -65,7 +65,7 @@ def test_import_refuses_a_source_inside_a_project_folder(tmp_path):
         done = subprocess.run([sys.executable, str(ROOT / 'scripts/evidence_scout/import_responders.py'), '--card', str(card),
                                '--source', str(source), '--preset', 'generic_csv', '--out', str(out), '--responders', str(ledger)],
                               capture_output=True, text=True)
-        assert done.returncode == 2 and 'outside projects/' in done.stderr and 'ana@example.com' not in done.stderr
+        assert done.returncode == 2 and 'outside projects/' in done.stderr and 'history' in done.stderr and 'ana@example.com' not in done.stderr
         assert not out.exists() and ledger.read_text() == '[]' and not (tmp_path / 'responders.salt').exists()
 
 

@@ -153,6 +153,7 @@ def main(argv=None) -> int:
     if _inside_project(a.source):
         print(f'refused: {a.source} is inside a project folder, which is saved to a repository, and a raw export holds names and '
               f'emails. Move it outside projects/, for example to ~/private-exports/{a.source.name}, and pass that path as --source. '
+              'If the file was already saved to the project repository, moving it does not remove it from the history. '
               'Nothing was imported.', file=sys.stderr)
         return 2
     card = json.loads(a.card.read_text())

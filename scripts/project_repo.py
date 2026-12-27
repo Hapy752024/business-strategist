@@ -22,8 +22,8 @@ SKIP_DIRS = {'.git', 'node_modules', '.next', '.next-preview', '.tools'}
 BEGIN, END = '# strategist:begin', '# strategist:end'
 STATIC_IGNORE = ['.env*', '.secrets', 'node_modules/', '.next/', '.next-preview/', '.tools/',
                  '*.lock', '!package-lock.json', 'responders.salt', '__pycache__/',
-                 # Raw signup exports hold names and emails.
-                 *(f'**/experiments/**/*.{ext}' for ext in ('[cC][sS][vV]', '[tT][sS][vV]', '[xX][lL][sS]', '[xX][lL][sS][xX]'))]
+                 # Raw signup exports in smoke-test runs hold names and emails.
+                 *(f'**/market_research/**/experiments/**/*.{ext}' for ext in ('[cC][sS][vV]', '[tT][sS][vV]', '[xX][lL][sS]', '[xX][lL][sS][xX]'))]
 IDENTITY_HELP = ('Set the project identity once (kept out of git):\n'
                  '  git config strategist.projectName "Your Name"\n'
                  '  git config strategist.projectEmail you@example.com\n'

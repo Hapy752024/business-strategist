@@ -80,12 +80,12 @@ def check_truthfulness(text: str, version: int) -> list[str]:
 
 
 def _outcome(card: dict) -> str:
-    """Interpretation of a closed card; a learning test reports people to interview, never proof of demand."""
+    """Interpretation of a closed card; a learning test reports its responses, never proof of demand."""
     interpretation = card['result']['interpretation']
     if card.get('purpose') != 'learning':
         return interpretation
-    responded = sum(stage['responded'] for variant in card['result']['counts'].values() for stage in variant.values())
-    return f'learning test, {interpretation}; {responded} responders to interview'
+    summary = cases.response_summary(card) or 'no responses'
+    return f'learning test, {interpretation}; {summary}'
 
 
 def register_blocks(text: str, register: dict, experiments: list[dict]) -> str:

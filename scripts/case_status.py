@@ -55,15 +55,14 @@ def _stale(root: Path, item: dict, paths: list[Path], manifest: dict) -> bool:
     return False
 
 
-def _responders_to_interview(root: Path, case_id: str) -> list[str]:
+def _responses(root: Path, case_id: str) -> list[str]:
     notes = []
     for card in cases.experiment_cards(root, case_id):
         if card.get('status') not in {'running', 'closed'} or not card.get('responders_ref'):
             continue
-        stages = [stage for variant in (card.get('result') or {}).get('counts', {}).values() for stage in variant.values()]
-        responded, booked = (sum(stage.get(key, 0) for stage in stages) for key in ('responded', 'booked'))
-        if responded:
-            notes.append(f"{card['responders_ref']['path']} ({responded} responded, {booked} booked)")
+        summary = cases.response_summary(card)
+        if summary:
+            notes.append(f"{card['responders_ref']['path']}: {summary}")
     return notes
 
 
@@ -144,9 +143,9 @@ def case_status(root: Path, case_id: str) -> list[dict]:
             notes = ('provisional appraisal and decision memo can run on draft claims; final appraisal publication '
                      'needs a current claim challenge (on the reviewed ledger once one is bound)')
         if route['id'] == 'interview-bridge':  # evidence-scout interview-kit mode
-            responders = _responders_to_interview(root, case_id)
+            responders = _responses(root, case_id)
             if responders:
-                notes = 'smoke-test responders to interview, also those who did not book: ' + ', '.join(responders)
+                notes = 'smoke-test responses (invite those who left contact details): ' + '; '.join(responders)
         rows.append({'route_id': route['id'], 'skill': route['skill'], 'state': state,
                      'missing': missing, 'stale': stale, 'optional_missing': optional_missing, 'notes': notes})
     return rows

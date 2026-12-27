@@ -138,17 +138,18 @@ def test_secrets_dependencies_and_website_are_not_committed(tmp_path):
     assert git(p, 'config', 'core.fsync') == 'all'
 
 
-def test_signup_exports_below_experiments_are_never_saved(repo):
-    folder = repo / 'business/cases/a/runs/r1/experiments/smoke/exports'
+def test_signup_exports_in_smoke_test_runs_are_never_saved(repo):
+    folder = repo / 'business/cases/a/market_research/runs/r1/experiments/smoke/exports'
     folder.mkdir(parents=True)
     for name in ('a.csv', 'b.TSV', 'c.xlsx', 'd.xls', 'result.json'):
         (folder / name).write_text('ana@example.com')
-    (repo / 'experiments').mkdir()
-    (repo / 'experiments/top.csv').write_text('x')
+    (repo / 'strategy/experiments').mkdir(parents=True)
+    (repo / 'strategy/experiments/plan.csv').write_text('x')
     (repo / 'economics.csv').write_text('month')
     save(repo, 'x')
     names = tracked(repo)
-    assert [n for n in names if 'experiments/' in n] == ['business/cases/a/runs/r1/experiments/smoke/exports/result.json']
+    assert [n for n in names if 'experiments/' in n] == [
+        'business/cases/a/market_research/runs/r1/experiments/smoke/exports/result.json', 'strategy/experiments/plan.csv']
     assert 'economics.csv' in names
 
 

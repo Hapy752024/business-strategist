@@ -26,6 +26,7 @@ LEARNING = 'Learning test: recruits people to interview. It cannot pass or fail 
 PAGE = dict(project='topic', intent='validation-page', task_scope='execution',
             check_skill='brand-website-designer-builder')
 APPROVED = {'status': 'approved', 'approved_by': 'founder', 'approved_at': '2026-12-27', 'requested_amount': 50, 'currency': 'EUR'}
+NEEDS_NEW_FILE = r'budget\.approval\.json with status approved, approved_by, approved_at and requested_amount'
 OLD_NAME, NEW_NAME = 'budget-approval.json', 'budget.approval.json'
 
 
@@ -298,18 +299,18 @@ def test_planned_replacement_is_offered_and_opens_after_a_broken_approval(busine
     assert page()['experiment_card'] == 'E-two'  # the broken E-one is skipped
 
 
-def use_old_name(root):
-    """A card planned before the rename: its reference and file carry the old name and only a status."""
-    ref = budget_ref(root, OLD_NAME)
-    approval_file(root, OLD_NAME).write_text('{"status": "approved"}')
-    edit_card(root, lambda card: card.update(authorization_refs=[ref]))
-
-
-def test_old_approval_name_keeps_working_for_an_existing_card(business):
+@pytest.mark.parametrize('approval', [{'status': 'approved'}, APPROVED], ids=['bare', 'complete'])
+def test_old_approval_name_is_refused_when_approving_and_routing(business, approval):
     plan(business)
-    use_old_name(business)
-    assert approve(business)['authorization_refs'][0]['path'].endswith('/' + OLD_NAME)
-    assert page()['experiment_card'] == 'E-one'
+    ref = budget_ref(business, OLD_NAME)
+    approval_file(business, OLD_NAME).write_text(json.dumps(approval))
+    ref['digest'] = c.digest(approval_file(business, OLD_NAME).read_bytes())
+    edit_card(business, lambda card: card.update(authorization_refs=[ref]))
+    with pytest.raises(ValueError, match=NEEDS_NEW_FILE):
+        approve(business)
+    edit_card(business, lambda card: card.update(status='approved'))
+    refused('not a budget approval file')
+    assert re.search(NEEDS_NEW_FILE, blocked())
 
 
 def test_approval_name_is_covered_by_the_write_and_edit_deny_rules(tmp_path):
@@ -372,7 +373,7 @@ def test_another_card_is_no_budget_approval(business):
 
 @pytest.mark.parametrize('library_id', ['message-smoke-test', 'priced-fake-door'])
 def test_new_card_cannot_use_the_old_approval_name(business, library_id):
-    with pytest.raises(ValueError, match=r'budget\.approval\.json'):
+    with pytest.raises(ValueError, match=NEEDS_NEW_FILE):
         plan(business, library_id, name=OLD_NAME)
     assert c.experiment_cards(business, 'a') == []
 
@@ -387,17 +388,14 @@ def test_other_experiment_types_keep_their_authorization_rule(business):
     refused('not a budget approval file')
 
 
-@pytest.mark.parametrize('old', [False, True])
-def test_approve_prints_who_when_and_how_much(business, capsys, old):
+@pytest.mark.parametrize('purpose', ['E-one: do owners book a call?', None])
+def test_approve_prints_who_when_how_much_and_what_for(business, capsys, purpose):
     plan(business)
-    if old:
-        use_old_name(business)
+    set_status(approval_file(business), 'approved', decision_informed=purpose)
     assert c.main(['experiment-approve', '--workspace', str(business), '--case', 'a', '--experiment', 'E-one',
                    '--decision-id', 'approve-1', '--reason', 'ok']) == 0
-    out = capsys.readouterr().out
-    assert out.startswith('approved\n')
-    assert ('Budget approved by founder on 2026-12-27: 50 EUR' in out) is not old
-    assert ('Budget approved by (not recorded) on (not recorded): (not recorded)' in out) is old
+    assert capsys.readouterr().out.startswith('approved\nBudget approved by founder on 2026-12-27: 50 EUR, for: '
+                                              f"{purpose or '(not recorded)'}\n")
 
 
 # ---- learning tests ----
@@ -459,6 +457,26 @@ def test_learning_test_may_be_cited_next_to_deciding_evidence(business, status):
     assert c.case_manifest(business, 'a')['decision_kpis']['critical_tested'] == (status != 'unknown')
 
 
+@pytest.mark.parametrize('source', ['card', 'responder list'])
+@pytest.mark.parametrize('change', [lambda card: card.pop('purpose'), lambda card: card.update(purpose='decision'),
+                                    lambda card: card.pop('variants')], ids=['purpose removed', 'purpose changed', 'field removed'])
+def test_register_refuses_a_card_changed_after_it_was_frozen(business, change, source):
+    closed_learning_card(business)
+    edit_card(business, change)
+    path, name = (('cases/a/experiments/E-one.json', 'E-one') if source == 'card'
+                  else ('cases/a/market_research/smoke/responders.json', 'R-1'))
+    ref = {**file_ref(business, path), 'id': name}
+    for number, status in enumerate(('supported', 'unknown')):  # as context too
+        with pytest.raises(ValueError, match='E-one changed after it was frozen'):
+            set_assumption(business, status, [interview(business), ref], decision=f'assume-{number}')
+
+
+def test_card_without_a_stored_digest_can_still_be_cited(business):
+    path = 'cases/a/market_research/card.json'
+    (business / path).write_text(json.dumps(draft(kill_rule='Edited by hand.')))
+    assert set_assumption(business, 'supported', [{**file_ref(business, path), 'id': 'E-one'}])['entries'][0]['status'] == 'supported'
+
+
 def test_card_without_purpose_still_updates_and_supports(business):
     plan(business)
     approve(business)
@@ -516,7 +534,7 @@ def test_case_insights_label_a_closed_learning_test():
     card = draft(purpose='learning', status='closed', result=result(1, 0, 'repeat', []))
     plain = draft(exp_id='E-two', status='closed', result=result(1, 0, 'repeat', []))
     text = register_blocks(f'# X\n\n## {CHANGE_TRIGGER}\n', {}, [card, plain])
-    assert '- E-one (learning test, repeat; 200 responders to interview): ' in text and '- E-two (repeat): ' in text
+    assert '- E-one (learning test, repeat; 200 responded (clicks and signups), 1 booked): ' in text and '- E-two (repeat): ' in text
 
 
 def test_card_without_purpose_keeps_its_earlier_digest():
@@ -586,6 +604,7 @@ def test_kit_to_responder_interviews(business, tmp_path, git_identity):
         writer.writeheader()
         writer.writerow({'email': 'booked@example.com', 'name': 'Testperson Booked', 'variant': 'V1', 'channel': 'ads', 'stage': 'booked'})
         writer.writerow({'email': 'signup@example.com', 'name': 'Testperson Signup', 'variant': 'V1', 'channel': 'ads', 'stage': 'signed_up'})
+        writer.writerow({'email': 'click@example.com', 'name': 'Testperson Click', 'variant': 'V1', 'channel': 'ads', 'stage': 'clicked'})
     outcome, ledger = tmp_path / 'result.json', out / 'responders.json'
     # An export put inside the project is refused and, saved before anyone notices, still never reaches the repository.
     project = tmp_path / 'projects/topic'
@@ -612,11 +631,12 @@ def test_kit_to_responder_interviews(business, tmp_path, git_identity):
     tracker = next(run.glob('interview*/interview-tracker.md')).read_text()
     booked = next(r for r in json.loads(ledger.read_text()) if r['stage'] == 'booked')
     assert f"| {booked['id']} | V1 | ads | unresolved | unresolved |  |  |  | booked |" in tracker
-    assert '| V1 | ads | unresolved | unresolved |  |  |  | responded |' in tracker  # registered, not booked: invite too
+    assert '| V1 | ads | unresolved | unresolved |  |  |  | responded |' in tracker
     note = next(r for r in case_status.case_status(business, 'a') if r['route_id'] == 'interview-bridge')['notes']
-    assert '(2 responded, 1 booked)' in note
-    assert 'E-chain (learning test, repeat; 2 responders to interview)' in register_blocks(
+    assert '3 responded (clicks and signups), 1 booked' in note and 'left contact details' in note
+    assert 'E-chain (learning test, repeat; 3 responded (clicks and signups), 1 booked)' in register_blocks(
         f'# X\n\n## {CHANGE_TRIGGER}\n', {}, [card])
+    assert 'left contact details' in tracker and 'to interview' not in note
     assert 'raw export' in (out / 'smoke-test-plan.md').read_text() and 'identities stay' not in (out / 'smoke-test-plan.md').read_text()
     for text in (tracker, ledger.read_text(), json.dumps(card)):
         assert 'example.com' not in text and 'Testperson' not in text
