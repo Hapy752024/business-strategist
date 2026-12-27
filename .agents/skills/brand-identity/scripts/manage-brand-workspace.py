@@ -116,12 +116,15 @@ def execute(args, root_override=None):
     else:
         root = args.base_dir / slugify(args.name)
     root = root_override or root
-    created_project = project_repo.new_project(root) if root_override is None else None
-    if root_override is None and args.project and args.entry_mode == 'standalone':
-        from scripts import subprojects
-        parent = root.parent
-        if not (parent / cases.PROJECT).exists() and not (parent / 'market_research/manifest.json').exists():
-            subprojects.start(parent, 'branding', args.name)
+    created_project = None
+    if root_override is None:
+        with project_repo.creation_lock(root):
+            created_project = project_repo.new_project(root)
+            if args.project and args.entry_mode == 'standalone':
+                from scripts import subprojects
+                parent = root.parent
+                if not (parent / cases.PROJECT).exists() and not (parent / 'market_research/manifest.json').exists():
+                    subprojects.start(parent, 'branding', args.name)
     if root_override is None and cases.locate_publication(root):
         result = run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode,
             handoff=args.business_to_brand or None)

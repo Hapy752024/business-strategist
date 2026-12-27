@@ -7,6 +7,8 @@ private remote and ``git config strategist.autopush true``.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -20,9 +22,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 50 * 1024 * 1024
+# Private keys and login files by name. `*.key` is left out: Keynote presentations use it too.
+SECRET_NAME = re.compile(r'\.secrets|\.env.*|id_(rsa|dsa|ecdsa|ed25519)|.*\.(pem|p12|pfx|ppk)|credentials\.json|\.netrc|\.git-credentials',
+                         re.IGNORECASE | re.DOTALL)
 SKIP_DIRS = {'.git', 'node_modules', '.next', '.next-preview', '.tools'}
 BEGIN, END = '# strategist:begin', '# strategist:end'
-STATIC_IGNORE = ['.env*', '.secrets', 'node_modules/', '.next/', '.next-preview/', '.tools/',
+STATIC_IGNORE = ['.env*', '.secrets', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'credentials.json', '.netrc', '.git-credentials',
+                 '*.[pP][eE][mM]', '*.[pP]12', '*.[pP][fF][xX]', '*.[pP][pP][kK]',
+                 'node_modules/', '.next/', '.next-preview/', '.tools/',
                  # The toolkit's own locks; yarn.lock and poetry.lock belong to the project.
                  'project.lock', 'manifest.lock', '*.salt', '__pycache__/',
                  # Raw signup exports in smoke-test runs hold names and emails.
@@ -35,7 +42,7 @@ IDENTITY_HELP = ('Set the project identity once (kept out of git):\n'
 
 
 def _is_secret(name: str) -> bool:
-    return name == '.secrets' or name.startswith('.env')
+    return SECRET_NAME.fullmatch(name) is not None
 
 
 def printable(text: str, keep: str = '') -> str:
@@ -379,6 +386,33 @@ def _configure(repo: Path, name: str, email: str) -> None:
     _run(repo, 'config', 'core.fsync', 'all')
     _run(repo, 'config', 'user.name', name)
     _run(repo, 'config', 'user.email', email)
+
+
+@contextlib.contextmanager
+def creation_lock(workspace: Path, root: Path | None = None):
+    """Let one command at a time create a project, so another finds it complete and not half-written.
+
+    The lock is on the projects/ folder itself and leaves no file. Do not nest it; other workspaces need none."""
+    projects = ((root or ROOT) / 'projects').resolve()
+    if projects not in Path(workspace).resolve().parents:
+        yield
+        return
+    projects.mkdir(parents=True, exist_ok=True)
+    handle = os.open(projects, os.O_RDONLY)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(handle)  # also releases the lock
+
+
+@contextlib.contextmanager
+def creating(workspace: Path, root: Path | None = None):
+    """Run a command that may create a project under the lock, then give a new project its repository."""
+    with creation_lock(workspace, root):
+        created = new_project(workspace, root)
+        yield
+    ensure_repository(created)
 
 
 def new_project(workspace: Path, root: Path | None = None) -> Path | None:

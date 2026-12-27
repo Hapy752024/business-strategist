@@ -1,6 +1,6 @@
 # Evidence Scout Agent Set
 
-Portable business-idea validation skills for Claude Code. Standing rules only; procedures live in the owning skill.
+Portable business-idea validation skills. Standing rules only; procedures live in the owning skill.
 
 ## Standing rules
 
@@ -23,7 +23,6 @@ Advertising spend needs its own authorization; screen fit independently, since u
 **Spend policy (Provider Policy).**
 Paid research API spend (customer, market, competitor, SEO data) is pre-authorized with no cap; advertising, paid asset generation, deployment and ad/social-platform writes need explicit approval.
 Credit failures are coverage gaps, never absence of demand.
-Details: `references/operating-guide.md`.
 
 **Pain-first gate.**
 Business commitments (business model, offer and GTM) stay gated until `problem_validation` passes or an explicit override is recorded; `scripts/route_workflow.py` enforces it with `--project <slug>`.
@@ -76,4 +75,4 @@ Multi-mode specialists need their route ID (for example `case-appraisal`); detai
 - Catalog and routes: `config/skill-catalog.json`, `config/workflow-routes.json`
 - Procedures, commands, providers: `references/operating-guide.md`; lifecycle: `references/workspace-lifecycle.md`
 - Path-scoped rules: `.claude/rules/`
-- Evaluation: `evals/LOCAL-EVALUATION.md`; run `python3 scripts/evaluate.py check` after workflow/skill changes; log failures in `evals/workflow-improvements.md`.
+- Evaluation: `evals/LOCAL-EVALUATION.md`; run `python3 scripts/evaluate.py check` after workflow/skill changes; before handoff log failures, friction and ideas in `evals/workflow-improvements.md`.

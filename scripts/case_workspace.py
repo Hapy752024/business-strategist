@@ -1874,9 +1874,8 @@ def main(argv=None):
             args.workspace = safe(args.workspace, read_project(args.workspace)['subprojects']['business']['path'])
         if args.action == 'init':
             from scripts import project_repo
-            created = project_repo.new_project(args.workspace)
-            initialize(args.workspace, args.title or args.workspace.name)
-            project_repo.ensure_repository(created)
+            with project_repo.creating(args.workspace):
+                initialize(args.workspace, args.title or args.workspace.name)
         elif args.action == 'add':
             add_case(args.workspace, args.case, args.title or args.case)
         elif args.action == 'rename':
