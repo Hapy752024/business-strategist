@@ -14,6 +14,7 @@ import subprocess
 import signal
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,9 +22,11 @@ MAX_BYTES = 50 * 1024 * 1024
 SKIP_DIRS = {'.git', 'node_modules', '.next', '.next-preview', '.tools'}
 BEGIN, END = '# strategist:begin', '# strategist:end'
 STATIC_IGNORE = ['.env*', '.secrets', 'node_modules/', '.next/', '.next-preview/', '.tools/',
-                 '*.lock', '!package-lock.json', 'responders.salt', '__pycache__/',
+                 # The toolkit's own locks; yarn.lock and poetry.lock belong to the project.
+                 'project.lock', 'manifest.lock', '*.salt', '__pycache__/',
                  # Raw signup exports in smoke-test runs hold names and emails.
-                 *(f'**/market_research/**/experiments/**/*.{ext}' for ext in ('[cC][sS][vV]', '[tT][sS][vV]', '[xX][lL][sS]', '[xX][lL][sS][xX]'))]
+                 *(f'{folder}/experiments/**/*.{ext}' for folder in ('**/market_research/**', '**/cases/*')
+                   for ext in ('[cC][sS][vV]', '[tT][sS][vV]', '[xX][lL][sS]', '[xX][lL][sS][xX]'))]
 IDENTITY_HELP = ('Set the project identity once (kept out of git):\n'
                  '  git config strategist.projectName "Your Name"\n'
                  '  git config strategist.projectEmail you@example.com\n'
@@ -32,6 +35,15 @@ IDENTITY_HELP = ('Set the project identity once (kept out of git):\n'
 
 def _is_secret(name: str) -> bool:
     return name == '.secrets' or name.startswith('.env')
+
+
+def printable(text: str, keep: str = '') -> str:
+    """Show control characters and bytes that are not UTF-8 as escapes, so any file name can be printed."""
+    def show(ch: str) -> str:
+        if ch in keep or unicodedata.category(ch) not in ('Cc', 'Cf', 'Cs', 'Zl', 'Zp'):
+            return ch
+        return f'\\x{ord(ch) - 0xdc00:02x}' if '\udc80' <= ch <= '\udcff' else ch.encode('unicode_escape').decode()
+    return ''.join(map(show, text))
 
 
 def redact(text: str) -> str:
@@ -138,16 +150,18 @@ def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: st
            '-c', 'core.askPass=true', *args]
     try:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_env(),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(),
                                 start_new_session=True)
     except OSError as exc:
         raise RuntimeError(f'cannot run git: {exc}') from exc
     try:
-        out, err = proc.communicate(inp, timeout=timeout)
+        out, err = proc.communicate(None if inp is None else os.fsencode(inp), timeout=timeout)
     except subprocess.TimeoutExpired:
         _stop(proc)
         raise RuntimeError(f'git {args[0]} timed out') from None
     _signal_group(proc, signal.SIGKILL)  # nothing may outlive the call
+    # Not 'replace': a changed name handed back to git (`rm --cached` of a secret) would match nothing.
+    out, err = (raw.decode(sys.getfilesystemencoding(), 'surrogateescape') for raw in (out, err))
     done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     if check and done.returncode:
         raise RuntimeError(redact(err.strip() or out.strip()))
@@ -162,6 +176,11 @@ def set_deadline(deadline: float | None) -> None:
 
 def _git(project: Path, *args: str, **kw) -> str:
     return _run(project, *args, **kw).stdout.strip()
+
+
+def _names(project: Path, *args: str) -> list[str]:
+    """The NUL-separated entries of a git command run with -z, exactly as git holds them."""
+    return [n for n in _run(project, *args).stdout.split('\0') if n]
 
 
 def _verify(project: Path) -> Path:
@@ -223,8 +242,12 @@ def _link_info(project: Path, rel: str) -> dict:
 
 
 def _write_if_changed(path: Path, text: str) -> None:
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    if not path.exists() or _read(path) != text:
+        path.write_text(text, encoding='utf-8', errors='surrogateescape')
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding='utf-8', errors='surrogateescape')
 
 
 def _escape(path: str) -> str:
@@ -235,7 +258,7 @@ def _refresh_links(project: Path) -> None:
     repos = nested_repos(project)
     block = '\n'.join([BEGIN, *STATIC_IGNORE, *(f'/{_escape(r)}/' for r in repos), END]) + '\n'
     gi = project / '.gitignore'
-    old = gi.read_text() if gi.exists() else ''
+    old = _read(gi) if gi.exists() else ''
     if BEGIN in old and END in old:
         head, rest = old.split(BEGIN, 1)
         new = head + block + rest.split(END, 1)[1].lstrip('\n')
@@ -251,12 +274,11 @@ def _refresh_links(project: Path) -> None:
 
 
 def _staged(project: Path) -> list[str]:
-    out = _git(project, 'diff', '--cached', '--name-only', '-z', '--diff-filter=AMT', '--no-renames')
-    return [n for n in out.split('\0') if n]
+    return _names(project, 'diff', '--cached', '--name-only', '-z', '--diff-filter=AMT', '--no-renames')
 
 
 def _drop_gitlinks(project: Path) -> None:
-    for line in _git(project, 'ls-files', '-s').splitlines():
+    for line in _names(project, 'ls-files', '-s', '-z'):
         if line.startswith('160000'):
             _run(project, 'rm', '--cached', '-q', '-f', '--', line.split('\t', 1)[1])
 
@@ -267,18 +289,17 @@ def _is_secret_path(name: str) -> bool:
 
 def _unstage_secrets(project: Path) -> None:
     """Ignore rules can be overridden; the whole index must never hold a secret."""
-    names = [n for n in _git(project, 'ls-files', '-z').split('\0') if n and _is_secret_path(n)]
+    names = [n for n in _names(project, 'ls-files', '-z') if _is_secret_path(n)]
     for name in names:
         _run(project, 'rm', '--cached', '-q', '-f', '--', name)
-    left = [n for n in _git(project, 'ls-files', '-z').split('\0') if n and _is_secret_path(n)]
+    left = [n for n in _names(project, 'ls-files', '-z') if _is_secret_path(n)]
     if left:
-        raise ValueError('refusing to commit secret files: ' + ', '.join(left))
+        raise ValueError('refusing to commit secret files: ' + ', '.join(map(printable, left)))
 
 
 def exposed_secrets(project: Path) -> list[str]:
     """Secret-named files that are visible to git, i.e. not protected by an ignore rule."""
-    out = _git(Path(project), 'ls-files', '-z', '--others', '--exclude-standard')
-    return sorted(n for n in out.split('\0') if n and _is_secret_path(n))
+    return sorted(n for n in _names(Path(project), 'ls-files', '-z', '--others', '--exclude-standard') if _is_secret_path(n))
 
 
 def _unreadable_dirs(project: Path) -> list[str]:
@@ -309,7 +330,7 @@ def _save(project: Path, message: str) -> str | None:
         raise RuntimeError(f'{project / ".git/index.lock"} exists. Delete it if no git command is running, then retry.')
     unreadable = _unreadable_dirs(project)
     if unreadable:
-        raise ValueError('refusing to save, folders cannot be read: ' + ', '.join(unreadable))
+        raise ValueError('refusing to save, folders cannot be read: ' + ', '.join(map(printable, unreadable)))
     _refresh_links(project)
     _run(project, 'add', '-A')
     _unstage_secrets(project)
@@ -328,7 +349,7 @@ def _save(project: Path, message: str) -> str | None:
             bad.append(f'{name} (unreadable)')
     if bad:
         _run(project, 'reset', '-q')
-        raise ValueError('refusing to commit: ' + ', '.join(bad))
+        raise ValueError('refusing to commit: ' + ', '.join(map(printable, bad)))
     if _run(project, 'diff', '--cached', '--quiet', check=False).returncode == 0:
         return None
     _run(project, 'commit', '-q', '-m', message)
@@ -355,6 +376,23 @@ def init_repo(project: Path) -> bool:
     return True
 
 
+def ensure_repository(workspace: Path, root: Path | None = None) -> None:
+    """Give projects/<slug>/ its own repository; never fail project creation.
+
+    A workspace outside projects/, or in a shared folder such as _archive, gets none."""
+    projects = ((root or ROOT) / 'projects').resolve()
+    resolved = Path(workspace).resolve()
+    if projects not in resolved.parents:
+        return
+    slug = resolved.relative_to(projects).parts[0]
+    if slug.startswith(('_', '.')):
+        return
+    try:
+        init_repo(projects / slug)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f'warning: no project repository created: {printable(redact(str(exc)), keep=chr(10))}', file=sys.stderr)
+
+
 def has_remote(project: Path) -> bool:
     return bool(_run(project, 'remote', check=False).stdout.strip())
 
@@ -368,18 +406,20 @@ def secrets_in_history(project: Path) -> list[str]:
 
     Local tracking refs say nothing about what a remote holds, so nothing is excluded.
     """
-    out = _git(Path(project), '-c', 'log.showRoot=true', 'log', '--diff-merges=separate', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
-    return sorted({n for n in out.split('\0') if n and _is_secret_path(n)})
+    names = _names(Path(project), '-c', 'log.showRoot=true', 'log', '--diff-merges=separate', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
+    return sorted({n for n in names if _is_secret_path(n)})
 
 
 PUSH_REASONS = [
-    ('file too large for the server', ('413', 'too large', 'file size limit', 'exceeds')),
+    ('file too large for the server', ('http 413', 'error: 413', 'too large', 'file size limit', 'exceeds')),
+    ('rejected because the remote has newer commits', ('(fetch first)', 'non-fast-forward')),
+    ('the server refused the push; run git push in the project folder to see why', ('[remote rejected]',)),
+    ('the remote address is not valid', ('url rejected', 'bad/illegal format')),
     ('could not reach the server', ('could not resolve host', 'could not connect', 'connection refused', 'connection timed out',
                                     'network is unreachable', 'failed to connect', 'unable to connect')),
     ('login needed or refused', ('authentication failed', 'permission denied', 'could not read username',
                                  'could not read password', 'terminal prompts disabled', 'invalid username', ' 401', ' 403')),
     ('repository not found', ('not found', 'does not appear to be a git repository', ' 404')),
-    ('rejected because the remote has newer commits', ('rejected', 'non-fast-forward', 'fetch first')),
 ]
 
 
@@ -398,10 +438,12 @@ def push(project: Path, timeout: float = 10) -> str:
         return 'off'
     if not has_remote(project):
         return 'failed: no remote configured'
+    if 'origin' not in _git(project, 'remote').splitlines():
+        return 'failed: no remote is named origin'
     try:
         leaked = secrets_in_history(project)
         if leaked:
-            return 'failed: history contains secret files (' + ', '.join(leaked[:5]) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
+            return 'failed: history contains secret files (' + ', '.join(map(printable, leaked[:5])) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
     except RuntimeError as exc:
         return 'failed: timed out' if 'timed out' in str(exc) else 'failed: could not run git'
@@ -415,7 +457,7 @@ def status_line(project: Path) -> str:
     last = _git(project, 'log', '-1', '--format=%h %cs %s', check=False) or 'no commits'
     dirty = len(_git(project, 'status', '--porcelain', check=False).splitlines())
     remote = redact_url(_git(project, 'remote', 'get-url', 'origin', check=False)) or 'none'
-    return f'{project.name}: last {last}; {dirty} uncommitted; remote {remote}; autopush {"on" if autopush(project) else "off"}'
+    return printable(f'{project.name}: last {last}; {dirty} uncommitted; remote {remote}; autopush {"on" if autopush(project) else "off"}')
 
 
 def projects_dir() -> Path:
@@ -440,6 +482,8 @@ def main(argv: list[str] | None = None) -> int:
             s.add_argument('--message', default='chore: save project')
     sub.add_parser('status')
     args = parser.parse_args(argv)
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='backslashreplace')  # a terminal without UTF-8 must not stop the report
     if args.cmd == 'check':
         if not Path(args.source).is_dir():
             print(f'source folder not found: {args.source}', file=sys.stderr)
@@ -448,7 +492,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{result['files']} files scanned")
         for key in ('zeroed', 'unreadable'):
             for rel in result[key]:
-                print(f'{key.upper()}: {rel}')
+                print(f'{key.upper()}: {printable(rel)}')
         return 1 if result['zeroed'] or result['unreadable'] else 0
     try:
         if args.cmd == 'init':
@@ -460,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
                 if (p / '.git').exists() and not p.name.startswith('_'):
                     print(status_line(p))
     except (ValueError, RuntimeError, OSError) as exc:
-        print(redact(str(exc)), file=sys.stderr)
+        print(printable(redact(str(exc)), keep='\n'), file=sys.stderr)
         return 1
     return 0
 

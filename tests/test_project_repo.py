@@ -222,13 +222,15 @@ def test_hook_saves_others_when_one_project_is_damaged_and_exits_zero(tmp_path):
 def test_hook_skips_project_with_pending_publication(tmp_path):
     a, b = project(tmp_path, 'a'), project(tmp_path, 'b')
     init_repo(a), init_repo(b)
-    for p, rel in ((a, 'history'), (b, 'business-analysis/history')):
+    c = project(tmp_path, 'c')
+    init_repo(c)
+    for p, rel in ((a, 'history'), (b, 'business-analysis/history'), (c, 'business/history')):
         (p / rel).mkdir(parents=True)
         (p / rel / 'pending.json').write_text('{}')
         (p / 'new.md').write_text('new')
     text = session_start_text(a)
-    assert 'a: skipped' in text and 'b: skipped' in text
-    assert 'new.md' not in git(a, 'ls-files') and 'new.md' not in git(b, 'ls-files')
+    assert 'a: skipped' in text and 'b: skipped' in text and 'c: skipped' in text
+    assert not [p.name for p in (a, b, c) if 'new.md' in git(p, 'ls-files')]
 
 
 def test_hook_session_end_is_silent_but_saves(repo):
@@ -400,7 +402,7 @@ def test_hook_lists_projects_without_repository(tmp_path):
     (p.parent / '_infra').mkdir()
     (p.parent / '.hidden').mkdir()
     text = session_start_text(p)
-    assert 'norepo has no copy outside this computer (no repository; run project_repo.py init --project norepo)' in text
+    assert 'norepo has no copy outside this computer (no repository; run python3 scripts/project_repo.py init --project norepo)' in text
     assert '_infra' not in text and '.hidden' not in text
     assert not (p / '.git').exists()
 
@@ -835,6 +837,9 @@ def test_push_reason_remote_has_newer_commits(repo, tmp_path):
     assert push(repo) == 'failed: rejected because the remote has newer commits'
 
 
+REFUSED = 'the server refused the push; run git push in the project folder to see why'
+
+
 @pytest.mark.parametrize('stderr, reason', [
     ('fatal: unable to access: Could not resolve host: x', 'could not reach the server'),
     ('fatal: Authentication failed for', 'login needed or refused'),
@@ -843,6 +848,20 @@ def test_push_reason_remote_has_newer_commits(repo, tmp_path):
     (' ! [rejected] main -> main (fetch first)', 'rejected because the remote has newer commits'),
     ('error: RPC failed; HTTP 413 curl 22 The requested URL returned error: 413', 'file too large for the server'),
     ('remote: error: File big.bin is 120.00 MB; this exceeds the file size limit', 'file too large for the server'),
+    ('fatal: unable to access: URL rejected: Malformed input to a URL function', 'the remote address is not valid'),
+    ('remote: error: GH006: Protected branch update failed for refs/heads/main.\n'
+     ' ! [remote rejected] main -> main (protected branch hook declined)', REFUSED),
+    ('remote: error: GH007: Your push would publish a private email address.\n'
+     ' ! [remote rejected] main -> main (push declined due to email privacy restrictions)', REFUSED),
+    ('remote: error: GH013: Repository rule violations found for refs/heads/main.\nremote: - Push cannot contain secrets\n'
+     ' ! [remote rejected] main -> main (push declined due to repository rule violations)', REFUSED),
+    (' ! [remote rejected] main -> main (pre-receive hook declined)', REFUSED),
+    ('remote: error: File big.bin is 120.00 MB; this exceeds the file size limit of 100.00 MB\n'
+     ' ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
+    (' ! [rejected] main -> main (non-fast-forward)', 'rejected because the remote has newer commits'),
+    ('To https://h.invalid/o/site413.git\n ! [rejected] main -> main (fetch first)', 'rejected because the remote has newer commits'),
+    ("fatal: unable to access 'https://h.invalid/o/site413.git/': The requested URL returned error: 403", 'login needed or refused'),
+    ("error: failed to push some refs to 'https://h.invalid/o/site413.git'", 'git push failed (exit 7); run git push in the project folder to see why'),
     ('something unexpected SECRET', 'git push failed (exit 7); run git push in the project folder to see why'),
 ])
 def test_push_reason_mapping_table(stderr, reason):
@@ -873,4 +892,198 @@ def test_local_error_keeps_its_path_when_remote_user_is_git(repo):
 def test_push_with_a_malformed_spaced_pushurl_gives_the_generic_reason(repo):
     with_remote(repo, 'http://127.0.0.1:1/r.git', 'http://u:p SECRET@127.0.0.1:1/r.git')
     result = push(repo, timeout=8)
-    assert result.startswith('failed: ') and 'SECRET' not in result and 'http' not in result
+    assert result == 'failed: the remote address is not valid'
+
+
+# ---- final fixes ------------------------------------------------------------
+from scripts import case_workspace, project_workspace, subprojects  # noqa: E402
+from scripts import project_repo as shared_repo  # noqa: E402  (the copy that the other scripts import)
+from scripts.evidence_scout import workspace as research  # noqa: E402
+
+LATIN = os.fsdecode(b'caf\xe9.txt')
+
+
+def test_push_with_another_remote_but_no_origin_says_so(repo, tmp_path):
+    git(repo, 'remote', 'add', 'backup', str(tmp_path / 'x.git'))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    assert push(repo) == 'failed: no remote is named origin'
+
+
+def test_push_refused_by_a_server_hook_is_not_called_newer_commits(repo, tmp_path):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    (bare / 'hooks/pre-receive').write_text('#!/bin/sh\nexit 1\n')
+    (bare / 'hooks/pre-receive').chmod(0o755)
+    git(bare, 'config', 'core.hooksPath', str(bare / 'hooks'))
+    with_remote(repo, str(bare))
+    assert push(repo) == 'failed: ' + REFUSED
+
+
+def test_project_with_a_name_that_is_not_utf8_is_saved(repo):
+    (repo / LATIN).write_text('x')
+    (repo / ' leading space.md').write_text('x')
+    assert save(repo, 'x')
+    raw = subprocess.run(['git', '-C', str(repo), 'ls-files', '-z'], capture_output=True, check=True).stdout.split(b'\0')
+    assert b'caf\xe9.txt' in raw and b' leading space.md' in raw
+    assert save(repo, 'x') is None
+
+
+@pytest.mark.parametrize('name', [b'.env.caf\xe9', b'.env.a\rb'])
+def test_secret_with_an_odd_name_is_kept_out(repo, name):
+    (repo / 'app').mkdir()
+    (repo / 'app/.gitignore').write_text('!.env*\n')
+    (repo / 'app' / os.fsdecode(name)).write_text('K=1')
+    (repo / 'app/ok.md').write_text('ok')
+    save(repo, 'x')
+    assert [f for f in tracked(repo) if f.startswith('app/')] == ['app/.gitignore', 'app/ok.md']
+    text = session_start_text(repo)
+    assert 'secret files left uncommitted' in text and '\r' not in text
+    text.encode()  # no lone surrogates
+
+
+def test_nested_repository_with_a_name_that_is_not_utf8_is_ignored(repo):
+    website(repo / os.fsdecode(b'caf\xe9'))
+    (repo / 'b.md').write_text('b')
+    save(repo, 'x')
+    assert '160000' not in git(repo, 'ls-files', '-s') and 'b.md' in tracked(repo)
+    assert save(repo, 'x') is None
+
+
+def test_odd_names_are_printed_without_control_characters(repo):
+    (repo / LATIN).write_bytes(b'\0' * 5)
+    (repo / 'a\x1b[31m\nUNREADABLE: forged').write_bytes(b'\0' * 5)
+    r = subprocess.run([sys.executable, str(ROOT / 'scripts/project_repo.py'), 'check', '--source', str(repo)],
+                       capture_output=True, env={**os.environ, 'PYTHONIOENCODING': 'ascii'})
+    assert r.returncode == 1, r.stderr
+    assert r.stdout.decode().splitlines()[1:] == ['ZEROED: a\\x1b[31m\\nUNREADABLE: forged', 'ZEROED: caf\\xe9.txt']
+    with pytest.raises(ValueError) as caught:
+        save(repo, 'x')
+    str(caught.value).encode()
+    assert '\x1b' not in str(caught.value) and '\n' not in str(caught.value) and 'caf\\xe9.txt' in str(caught.value)
+    assert 'caf\\xe9.txt' in session_start_text(repo)
+
+
+def test_toolkit_locks_stay_out_and_package_locks_are_saved(repo):
+    (repo / 'market_research').mkdir()
+    for name in ('project.lock', 'market_research/manifest.lock', 'yarn.lock', 'poetry.lock', 'package-lock.json'):
+        (repo / name).write_text('x')
+    save(repo, 'x')
+    assert [n for n in tracked(repo) if 'lock' in n] == ['package-lock.json', 'poetry.lock', 'yarn.lock']
+
+
+def test_case_experiment_exports_and_every_salt_are_never_saved(repo):
+    for folder in ('cases/a/experiments', 'business/cases/a/experiments/run', 'strategy/experiments'):
+        (repo / folder).mkdir(parents=True)
+        for name in ('signups.csv', 'b.XLSX', 'people.salt', 'E-1.json'):
+            (repo / folder / name).write_text('x')
+    save(repo, 'x')
+    assert [n for n in tracked(repo) if 'experiments/' in n] == [
+        'business/cases/a/experiments/run/E-1.json', 'cases/a/experiments/E-1.json',
+        'strategy/experiments/E-1.json', 'strategy/experiments/b.XLSX', 'strategy/experiments/signups.csv']
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root ignores permissions')
+def test_hook_reports_a_top_level_error_in_one_line(repo):
+    folder = repo.parent
+    folder.chmod(0)
+    try:
+        assert session_start_text(repo) == 'Project repositories could not be checked or saved (PermissionError).'
+        assert run_hook(repo, 'SessionEnd') == ''
+    finally:
+        folder.chmod(0o755)
+
+
+# Every founder-facing way of creating a project gives it a repository.
+def brand_script(name):
+    spec = spec_from_file_location(name.replace('-', '_'), ROOT / f'.agents/skills/brand-identity/scripts/{name}.py')
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_main(monkeypatch, module, *args):
+    monkeypatch.setattr(sys, 'argv', ['x', *map(str, args)])
+    return module.main()
+
+
+def research_run(monkeypatch, projects):
+    research.resolve_run_dir(topic='Demo', workspace_arg='', out_dir='', legacy_output=False,
+                             workspace_subdir='market_research/pain_points/runs')
+
+
+CREATORS = {
+    'research run': research_run,
+    'subprojects start': lambda m, p: run_main(m, subprojects, '--workspace', p / 'demo', '--start', 'marketing'),
+    'project_workspace create': lambda m, p: run_main(m, project_workspace, 'create', 'demo'),
+    'case_workspace init': lambda m, p: case_workspace.main(['init', '--workspace', str(p / 'demo')]),
+    'workspace_cli create': lambda m, p: run_main(m, brand_script('workspace_cli'), 'create', '--name', 'Demo', '--base-dir', p),
+    'manage-brand-workspace': lambda m, p: run_main(m, brand_script('manage-brand-workspace'), '--name', 'Demo', '--base-dir', p),
+}
+
+
+@pytest.fixture
+def toolkit(tmp_path, monkeypatch):
+    """The scripts create projects in a temporary folder; project_repo still guards only the real one."""
+    monkeypatch.setattr(research, 'ROOT', tmp_path)
+    monkeypatch.setattr(project_workspace, 'PROJECTS_ROOT', tmp_path / 'projects')
+    return tmp_path / 'projects'
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_every_way_of_creating_a_project_makes_one_repository(toolkit, monkeypatch, capsys, how):
+    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
+    calls, real = [], shared_repo.ensure_repository
+    monkeypatch.setattr(shared_repo, 'ensure_repository', lambda *a, **k: calls.append(a) or real(*a, **k))
+    CREATORS[how](monkeypatch, toolkit)
+    assert (toolkit / 'demo/.git').is_dir() and len(calls) == 1
+    assert git(toolkit / 'demo', 'log', '--format=%s') == 'chore: initial project snapshot'
+    assert capsys.readouterr().err == ''
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_creation_elsewhere_makes_no_repository(toolkit, monkeypatch, how):
+    CREATORS[how](monkeypatch, toolkit)
+    assert (toolkit / 'demo').is_dir() and not (toolkit / 'demo/.git').exists()
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_creation_survives_a_missing_identity(toolkit, monkeypatch, capsys, no_project_identity, how):
+    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
+    CREATORS[how](monkeypatch, toolkit)
+    assert (toolkit / 'demo').is_dir() and not (toolkit / 'demo/.git').exists()
+    assert 'warning: no project repository created' in capsys.readouterr().err
+
+
+def test_a_research_run_leaves_an_existing_project_as_it_is(toolkit, monkeypatch):
+    CREATORS['research run'](monkeypatch, toolkit)
+    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
+    CREATORS['research run'](monkeypatch, toolkit)
+    assert not (toolkit / 'demo/.git').exists()
+
+
+@pytest.mark.parametrize('name', ['workspace_cli', 'manage-brand-workspace'])
+def test_brand_workspace_of_a_named_project_gets_one_repository(tmp_path, monkeypatch, name):
+    """The published route: --project puts the brand below projects/<slug>/branding."""
+    folder = tmp_path / '.agents/skills/brand-identity/scripts'
+    folder.mkdir(parents=True)
+    (tmp_path / 'scripts').mkdir()
+    for script in ('.agents/skills/brand-identity/scripts/workspace_cli.py',
+                   '.agents/skills/brand-identity/scripts/manage-brand-workspace.py', 'scripts/project_workspace.py'):
+        shutil.copy2(ROOT / script, tmp_path / script)  # a copy: the scripts resolve symlinks back to this checkout
+    monkeypatch.setattr(shared_repo, 'ROOT', tmp_path)
+    spec = spec_from_file_location('brand_copy', folder / f'{name}.py')
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert Path(module.__file__).resolve().is_relative_to(tmp_path.resolve())  # never the real projects/
+    run_main(monkeypatch, module, *(['create'] if name == 'workspace_cli' else []), '--name', 'Demo', '--project', 'demo')
+    assert (tmp_path / 'projects/demo/.git').is_dir()
+    assert not (tmp_path / 'projects/demo/branding/.git').exists()
+    assert 'branding/brand-manifest.json' in tracked(tmp_path / 'projects/demo')
+
+
+@pytest.mark.parametrize('slug', ['_archive', '_infra', '.hidden'])
+def test_shared_folders_never_become_a_repository(tmp_path, slug):
+    folder = tmp_path / 'projects' / slug / 'x'
+    folder.mkdir(parents=True)
+    project_repo.ensure_repository(folder, tmp_path)
+    assert not (tmp_path / 'projects' / slug / '.git').exists()

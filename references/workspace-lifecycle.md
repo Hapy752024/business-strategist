@@ -137,7 +137,7 @@ To resume:
 
 ## Project Repositories
 
-Each `projects/<slug>/` is its own private git repository (`projects/` stays ignored by this public one). `init_project.py` creates it; `scripts/project_repo.py` saves, checks and pushes. The website keeps its own repository for Vercel: the project repository ignores it and records its path, remote (no credentials) and commit in `linked-repos.json`.
+Each `projects/<slug>/` is its own private git repository (`projects/` stays ignored by this public one). New projects get one; `scripts/project_repo.py` saves, checks and pushes. The website keeps its own repository for Vercel: the project repository ignores it and records its path, remote (no credentials) and commit in `linked-repos.json`.
 
 One-time setup in this repository: `git config strategist.projectName "Your Name"` and `git config strategist.projectEmail you@example.com`.
 

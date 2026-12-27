@@ -31,7 +31,7 @@ def run(projects: Path, start: float) -> list[str]:
     lines, pushable = [], []
     project_repo.set_deadline(start + BUDGET - GRACE)  # every git call, not only save
     for path in without_repository(projects):
-        lines.append(f"{path.name} has no copy outside this computer (no repository; run project_repo.py init --project {path.name})")
+        lines.append(f"{path.name} has no copy outside this computer (no repository; run python3 scripts/project_repo.py init --project {path.name})")
     for path in repositories(projects):
         slug = path.name
         if any((path / rel).exists() for rel in PENDING):
@@ -44,7 +44,7 @@ def run(projects: Path, start: float) -> list[str]:
             project_repo.save(path, "chore: auto-save", deadline=start + BUDGET - GRACE)
             secrets = project_repo.exposed_secrets(path)
             if secrets:
-                lines.append(f"{slug}: secret files left uncommitted (your ignore rules do not cover them): {', '.join(secrets[:5])}")
+                lines.append(f"{slug}: secret files left uncommitted (your ignore rules do not cover them): {', '.join(map(project_repo.printable, secrets[:5]))}")
         except ValueError as exc:
             lines.append(f"{slug}: NOT saved. {project_repo.redact(str(exc))}")
         except Exception as exc:  # noqa: BLE001 - a hook must never raise
@@ -73,14 +73,17 @@ def main() -> int:
         data = json.loads(sys.stdin.read() or "{}")
     except (json.JSONDecodeError, TypeError):
         data = {}
+    text = ""
     try:
         root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
         lines = run(root / "projects", time.monotonic())
-        if lines and data.get("hook_event_name") != "SessionEnd":
-            context = "Project repositories:\n" + "\n".join(f"- {line}" for line in lines)
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}))
-    except Exception:  # noqa: BLE001
-        pass
+        if lines:
+            text = "Project repositories:\n" + "\n".join(f"- {project_repo.printable(line, keep=chr(10))}" for line in lines)
+    except Exception as exc:  # noqa: BLE001
+        text = f"Project repositories could not be checked or saved ({type(exc).__name__})."
+        print(f"project_save: {type(exc).__name__}", file=sys.stderr)
+    if text and data.get("hook_event_name") != "SessionEnd":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
     return 0
 
 

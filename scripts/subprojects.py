@@ -375,7 +375,10 @@ def main():
     p.add_argument('--title', default='')
     p.add_argument('--brief', default='')
     a = p.parse_args()
-    print(start(a.workspace, a.start, a.title, a.brief))
+    target = start(a.workspace, a.start, a.title, a.brief)
+    from scripts import project_repo
+    project_repo.ensure_repository(a.workspace)
+    print(target)
 
 
 if __name__ == '__main__':

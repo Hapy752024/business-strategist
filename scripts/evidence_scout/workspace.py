@@ -1028,7 +1028,14 @@ def resolve_run_dir(
             "--legacy-output layout removed: projects/research/evidence-scout is now "
             "projects/_archive (read-only). Use --out-dir for an explicit path."
         )
+    try:
+        from scripts import project_repo
+    except ModuleNotFoundError:
+        import project_repo
+    new = cases.locate_publication(ROOT / candidate) is None and not (ROOT / candidate).exists()
     workspace = create_project_workspace(topic, workspace_arg, customer_segment)
+    if new:  # an existing project keeps the choice its founder made
+        project_repo.ensure_repository(workspace)
     root = cases.locate(workspace)
     if case_id:
         if not root:

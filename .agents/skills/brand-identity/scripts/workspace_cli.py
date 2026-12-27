@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from scripts.case_outputs import run_staged, cases
+from scripts import project_repo
 
 
 STAGES = ("discovery", "naming", "research", "strategy", "voice", "logo", "colors", "typography", "imagery-style", "motion-concept", "imagery", "tokens", "motion", "components", "ui", "website", "marketing", "qa", "guidelines", "export")
@@ -133,7 +134,9 @@ def execute(args, root_override=None):
             if not (parent / cases.PROJECT).exists() and not (parent / 'market_research/manifest.json').exists():
                 subprojects.start(parent, 'branding', args.name)
         if root_override is None and cases.locate_publication(root):
-            return run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode, handoff=handoff)
+            result = run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode, handoff=handoff)
+            project_repo.ensure_repository(root)
+            return result
         module.create_workspace(root)
         handoff_ref = ""
         if handoff is not None:
@@ -154,6 +157,8 @@ def execute(args, root_override=None):
                 pw.link_project(controller, track="brand", workspace=f"projects/{project_slug}/branding",
                                 active=False, standalone=args.entry_mode == 'standalone')
                 controller_ref = str(controller)
+        if root_override is None:
+            project_repo.ensure_repository(root)
         print(json.dumps({"workspace": str(root), "manifest": str(path), "project_manifest": controller_ref}, indent=2)); return 0
 
     root = root_override or args.project_dir.absolute()
