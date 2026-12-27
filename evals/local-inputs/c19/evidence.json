@@ -1,0 +1,29 @@
+{
+  "sources": [
+    {
+      "id": "G1",
+      "frame": "customer interview",
+      "segment": "mobile dog groomer, solo",
+      "captured": "2026-11-12",
+      "excerpt": "I lose about an hour a day driving between clients in a silly order. I fix it by phoning my regulars to shift their slots."
+    },
+    {
+      "id": "G2",
+      "frame": "customer interview",
+      "segment": "mobile dog groomer, 2 vans",
+      "captured": "2026-11-18",
+      "excerpt": "Cancellations are my real problem, two or three a week. A deposit would help, but clients complain when I ask."
+    },
+    {
+      "id": "G3",
+      "frame": "public forum post",
+      "segment": "mobile pet groomers, mixed size",
+      "captured": "2026-11-20",
+      "excerpt": "One groomer lists fuel as her second-biggest cost after the van loan; two replies agree."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 2,
+    "purchase_data": "none"
+  }
+}

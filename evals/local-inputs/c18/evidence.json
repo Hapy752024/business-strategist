@@ -1,0 +1,37 @@
+{
+  "sources": [
+    {
+      "id": "Q1",
+      "frame": "customer interview",
+      "segment": "commercial cleaning firm, 9 staff",
+      "captured": "2026-10-06",
+      "excerpt": "Late invoices are annoying, but I just phone the client. It takes me about 20 minutes a week."
+    },
+    {
+      "id": "Q2",
+      "frame": "customer interview",
+      "segment": "commercial cleaning firm, 14 staff",
+      "captured": "2026-10-08",
+      "excerpt": "Our accounting software sends reminder emails by itself. It works well enough that I rarely think about it."
+    },
+    {
+      "id": "Q3",
+      "frame": "customer interview",
+      "segment": "commercial cleaning firm, 22 staff",
+      "captured": "2026-10-13",
+      "excerpt": "One office client owes us 11,000 and has for four months. Everyone else pays within a few weeks."
+    },
+    {
+      "id": "Q4",
+      "frame": "public forum thread",
+      "segment": "cleaning business owners, mixed size",
+      "captured": "2026-10-15",
+      "excerpt": "Six replies in one thread complain about slow-paying clients; nobody mentions a tool they pay for."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 3,
+    "payment_data": "none",
+    "paid_tool_usage": "none found"
+  }
+}

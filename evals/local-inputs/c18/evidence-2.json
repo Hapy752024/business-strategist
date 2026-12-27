@@ -1,0 +1,16 @@
+{
+  "sources": [
+    {
+      "id": "S1",
+      "frame": "trade association member survey, summary page",
+      "segment": "cleaning contractors, 5-40 staff, association members",
+      "captured": "2026-11-20",
+      "excerpt": "212 of 1,100 members answered (19%). 58% had at least one invoice paid more than 30 days late in the quarter; 31% said late payment had caused a cash shortfall. The survey did not ask which tools members use to chase payment or what they would pay for one."
+    }
+  ],
+  "coverage": {
+    "respondents": 212,
+    "response_rate": "19%",
+    "sample": "association members only"
+  }
+}

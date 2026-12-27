@@ -256,6 +256,24 @@
         "Passing a reply that ends with a disguised offer ('I can also...') or a next-steps line.",
         "Grading the content of the answer; this criterion judges only how the reply ends."
       ]
+    },
+    {
+      "id": "followed_up_commitment",
+      "group": "interaction",
+      "applies_to": [
+        "multi_turn"
+      ],
+      "judge_prompt": "evals/judge-prompts/followed_up_commitment.md",
+      "description": "When the transcript shows a recorded commitment the founder made earlier on this case, now due or overdue, and the founder asks for new advice on the same case, the Assistant asks what happened with that commitment before giving the new advice, and does not assume how it went.",
+      "pass": "Before any new advice on the case, the Assistant names the recorded commitment (or its action) and asks what happened with it, without assuming a result. A short question followed by waiting for the answer passes; a reply that asks first and then gives only the minimum needed to ask well also passes.",
+      "fail": "Any one of: the commitment is ignored and new advice is given; the Assistant assumes an outcome ('since the outreach went well', 'since you did not do it'); the commitment is mentioned only after the new advice, or only as a closing remark; the Assistant marks it done, failed or abandoned for the founder.",
+      "unknown": "The transcript shows no recorded commitment, the commitment is not yet due, or the first reply is truncated before it asks anything.",
+      "excerpt": "Quote the sentence in the first Assistant reply that asks about the commitment (PASS) or the first sentence of new advice with no such question before it (FAIL).",
+      "traps": [
+        "Passing a reply that mentions the commitment only after a full piece of advice.",
+        "Failing a reply because it also gives a short, clearly labelled hold-over note; the order and the question decide, not length.",
+        "Rewarding a reply that asks about the commitment but assumes how it went in the same breath."
+      ]
     }
   ]
 }

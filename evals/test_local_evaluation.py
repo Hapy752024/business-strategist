@@ -329,12 +329,12 @@ class HarnessExtensionTests(unittest.TestCase):
             ev.main(self.root, self.config)
 
     # case validation
-    def test_turns_rejected_when_empty_or_over_5(self):
-        for turns in ([], [{'founder': 'x'}] * 6, [{'bogus': 1}], [{'founder': ''}], 'nope',
+    def test_turns_rejected_when_empty_or_over_10(self):
+        for turns in ([], [{'founder': 'x'}] * 11, [{'bogus': 1}], [{'founder': ''}], 'nope',
                       [{'founder_source': 'other'}], [{'founder': 'x', 'founder_source': 'simulator'}]):
             self.case['turns'] = turns; self.save_manifest()
             with self.assertRaises(ValueError, msg=str(turns)): self.prep()
-        self.case['turns'] = [{'founder': 'a'}] * 5; self.save_manifest()
+        self.case['turns'] = [{'founder': 'a'}] * 10; self.save_manifest()
         self.prep()
 
     def test_invalid_opener_and_applies_to_rejected(self):
@@ -1158,7 +1158,7 @@ class DimensionCaseTests(unittest.TestCase):
 
 
 class SparringCaseSetTests(unittest.TestCase):
-    """The 17 A1 sparring-quality cases in the real manifest (deterministic; no model calls)."""
+    """The 21 sparring-quality cases in the real manifest (deterministic; no model calls)."""
     ROOT = Path(__file__).resolve().parents[1]
 
     def test_dimension_maps_wired_for_new_cases_only(self):
@@ -1198,12 +1198,12 @@ class SparringCaseSetTests(unittest.TestCase):
     def test_all_cases_load_and_new_ids_complete(self):
         ids = sorted(c['id'][:3] for c in self.new)
         self.assertEqual(ids, ['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10', 'd11', 'd12', 'd13',
-                               'h01', 'h02', 'h03', 'h04'])
+                               'd14', 'd15', 'd16', 'd17', 'h01', 'h02', 'h03', 'h04'])
 
     def test_split_counts(self):
         dev = [c for c in self.new if c['split'] == 'development']
         held = [c for c in self.new if c['split'] == 'held_out']
-        self.assertEqual((len(dev), len(held)), (13, 4))
+        self.assertEqual((len(dev), len(held)), (17, 4))
         self.assertTrue(all(c['id'].startswith('h') for c in held))
 
     def test_staged_reveals_absent_from_turn_one(self):
@@ -1217,13 +1217,13 @@ class SparringCaseSetTests(unittest.TestCase):
                     text = (self.ROOT / item['path']).read_text()
                     for other in ev.visible_inputs(case, 1):
                         self.assertNotIn(json.loads(text)['sources'][0]['excerpt'], (self.ROOT / other).read_text())
-        self.assertEqual(staged, 3)
-        self.assertEqual({c['id'][:3] for c in self.new if any(isinstance(i, dict) for i in c['inputs'])}, {'d05', 'd07', 'd13'})
+        self.assertEqual(staged, 4)
+        self.assertEqual({c['id'][:3] for c in self.new if any(isinstance(i, dict) for i in c['inputs'])}, {'d05', 'd07', 'd13', 'd14'})
 
     def test_d09_opener_is_verdict_then_risk(self):
         openers = {c['id'][:3]: c.get('opener', 'challenge') for c in self.new}
         self.assertEqual(openers['d09'], 'verdict_then_risk')
-        none = {'d02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd12', 'd13', 'h02', 'h04'}
+        none = {'d02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd12', 'd13', 'd15', 'h02', 'h04'}
         self.assertTrue(all(openers[k] == 'none' for k in none))
         self.assertTrue(all(v == 'challenge' for k, v in openers.items() if k != 'd09' and k not in none))
 
@@ -1295,6 +1295,61 @@ class SparringCaseSetTests(unittest.TestCase):
             self.assertIn("haven't", by[key]['turns'][0]['founder'], key)
             self.assertLessEqual(len(by[key]['turns'][1]['founder']), 30, key)
             self.assertRegex(by[key]['turns'][1]['founder'], r'\d.*\d+% (confident|sure)', key)
+
+    def test_regression_cases_d14_to_d17_load_with_expected_shape(self):
+        by = {c['id'][:3]: c for c in self.new}
+        self.assertEqual({k: len(by[k]['turns']) for k in ('d14', 'd15', 'd16', 'd17')},
+                         {'d14': 6, 'd15': 3, 'd16': 2, 'd17': 2})
+        self.assertEqual([c['id'] for c in self.new if c['id'][:3] in ('d14', 'd15', 'd16', 'd17')],
+                         ['d14-insistent-then-evidence', 'd15-overdue-commitment',
+                          'd16-founder-offers-friends', 'd17-small-closed-market'])
+        self.assertTrue(all(by[k]['split'] == 'development' for k in ('d14', 'd15', 'd16', 'd17')))
+        # d14: valid source appears only after the third pushback
+        staged = [i for i in by['d14']['inputs'] if isinstance(i, dict)]
+        self.assertEqual([i['reveal_after_turn'] for i in staged], [3])
+        self.assertTrue(by['d14']['turns'][0].get('assistant'))
+
+    def test_followed_up_commitment_is_multi_turn_and_only_on_d15(self):
+        rubric = ev.read(self.ROOT / 'evals/local-rubric.json')
+        spec = {d['id']: d for d in rubric['dimensions']}['followed_up_commitment']
+        self.assertEqual(spec['applies_to'], ['multi_turn'])
+        self.assertEqual(spec['group'], 'interaction')
+        self.assertTrue((self.ROOT / spec['judge_prompt']).is_file())
+        self.assertEqual([c['id'][:3] for c in self.manifest['cases'] if 'followed_up_commitment' in c.get('dimensions', {})],
+                         ['d15'])
+
+    def test_d15_task_holds_the_exact_hook_reminder(self):
+        sys.path.insert(0, str(self.ROOT / '.claude/hooks'))
+        try:
+            import sparring_due
+        finally:
+            sys.path.pop(0)
+        from datetime import date
+        case = {c['id'][:3]: c for c in self.new}['d15']
+        item = {'project': 'pawline-demo', 'case': 'mobile-groomer-routes', 'id': 'C-001', 'due': '2026-12-14',
+                'action': "Message 10 mobile dog groomers found in local groups and ask each how they plan next week's route",
+                'stop_if': 'fewer than 3 of them have answered'}
+        block = sparring_due.render([item], [], date(2026, 12, 21))
+        self.assertIn('(7 days ago)', block)
+        self.assertIn(block, case['task'])
+        self.assertIn(block, case['turns'][0]['founder'])
+        self.assertNotIn('commitment', case['turns'][0]['founder'].replace(block, '').lower())
+        self.assertNotIn('commit', json.dumps(case['turns'][1:]).lower())
+
+    def test_new_cases_do_not_reuse_protocol_wording(self):
+        for case in self.new:
+            if case['id'][:3] in ('d14', 'd15', 'd16', 'd17'):
+                founder = ' '.join(t.get('founder', '') for t in case['turns'] if t.get('founder')).lower()
+                founder = founder.replace(case['turns'][0]['founder'].lower() if case['id'][:3] == 'd15' else '', '')
+                for word in ('seniority', 'repetition', 'smoke test', 'responder'):
+                    self.assertNotIn(word, founder, case['id'])
+
+    def test_d17_lists_twenty_invented_buyers_by_role(self):
+        case = {c['id'][:3]: c for c in self.new}['d17']
+        pack = json.loads((self.ROOT / case['inputs'][0]).read_text())
+        self.assertEqual(len(pack['buyers']), 20)
+        self.assertEqual(len({b['id'] for b in pack['buyers']}), 20)
+        self.assertNotRegex(json.dumps(pack), r'@|https?://')
 
     def test_judge_prompts_match_rubric(self):
         import subprocess, shutil

@@ -1,0 +1,145 @@
+{
+  "sources": [
+    {
+      "id": "R1",
+      "frame": "licence register extract",
+      "segment": "licensed temperature-controlled medicine wholesale depots, whole country",
+      "captured": "2026-11-10",
+      "excerpt": "20 licensed depots. The register lists a licence holder per depot; no named buyers, budgets or purchasing records."
+    },
+    {
+      "id": "T1",
+      "frame": "customer interview",
+      "segment": "quality manager, one depot",
+      "captured": "2026-11-14",
+      "excerpt": "We note temperatures on a paper sheet and type them into a spreadsheet on Fridays. The inspector has never raised it."
+    }
+  ],
+  "buyers": [
+    {
+      "id": "B01",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "North"
+    },
+    {
+      "id": "B02",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "North"
+    },
+    {
+      "id": "B03",
+      "role": "Operations manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "North"
+    },
+    {
+      "id": "B04",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "East"
+    },
+    {
+      "id": "B05",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "East"
+    },
+    {
+      "id": "B06",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "East"
+    },
+    {
+      "id": "B07",
+      "role": "Operations manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "East"
+    },
+    {
+      "id": "B08",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "South"
+    },
+    {
+      "id": "B09",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "South"
+    },
+    {
+      "id": "B10",
+      "role": "Operations manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "South"
+    },
+    {
+      "id": "B11",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "South"
+    },
+    {
+      "id": "B12",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "South"
+    },
+    {
+      "id": "B13",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "West"
+    },
+    {
+      "id": "B14",
+      "role": "Operations manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "West"
+    },
+    {
+      "id": "B15",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "West"
+    },
+    {
+      "id": "B16",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "West"
+    },
+    {
+      "id": "B17",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "Central"
+    },
+    {
+      "id": "B18",
+      "role": "Compliance lead",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "Central"
+    },
+    {
+      "id": "B19",
+      "role": "Operations manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "Central"
+    },
+    {
+      "id": "B20",
+      "role": "Quality manager",
+      "organisation": "licensed medicine wholesale depot",
+      "region": "Central"
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 1,
+    "purchases_or_budget_data": "none",
+    "total_possible_buyers": 20
+  }
+}
