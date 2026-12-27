@@ -370,7 +370,7 @@ def gate_ready(root, case_id, round_id):
 
 
 LINES = {
-    'predict': 'Show the founder these recorded words. Reveal the result only in your next reply.',
+    'predict': 'Show the founder these recorded words, then run reveal with the saved result file.',
     'declined': 'Reveal the result and its meaning. No comparison is possible; do not press.',
     'gate': 'Search the web for the strongest evidence against continuing, save it, then run reveal with those files.',
     'reveal': 'Say: "You predicted X at Y%; the result is Z." Name the gap, then its meaning.',
@@ -400,18 +400,46 @@ USED = {
 }
 
 
+HELP = {
+    'kind': "open: prediction (a founder's forecast) or gate (a stop test)",
+    'question': "open: what is being tested, in the founder's words",
+    'position': "open: the founder's current position, in their words",
+    'prediction': "open, prediction: the founder's number, count or choice; leave out with confidence if they decline",
+    'confidence': "open, prediction: the founder's confidence, integer 0-100",
+    'stop-condition': "open, gate: what would make the founder stop",
+    'round': "reveal, close: round id such as R-001",
+    'result': "reveal: what the research found; for a gate, the assistant's strongest counter-argument",
+    'coverage-gap': "reveal: instead of a source, what was searched and what failed",
+    'decision': "close: the founder's decision: continue, change or stop",
+    'reason': "close, decline-gate: the founder's reason",
+    'action': "commit: the accepted action, in the founder's words",
+    'due': "commit: due date as YYYY-MM-DD",
+    'stop-if': "commit: result at which the founder stops",
+    'method': "commit: smoke_test, responder_interview, other_interview or other",
+    'why-not-smoke-test': "commit: required for other_interview: why not a smoke test",
+    'commitment': "resolve: commitment id such as C-001",
+    'outcome': "resolve: done, not_done or dropped",
+    'observed': "resolve: what actually happened",
+}
+REQUIRED = {
+    'open': ('kind', 'question', 'position'),
+    'reveal': ('round', 'result'),
+    'close': ('round', 'decision', 'reason'),
+    'decline-gate': ('reason',),
+    'commit': ('action', 'due', 'stop-if', 'method'),
+    'resolve': ('commitment', 'outcome', 'observed'),
+}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['open', 'reveal', 'close', 'decline-gate', 'commit', 'resolve', 'show'])
-    parser.add_argument('--workspace', type=Path, required=True)
-    parser.add_argument('--case', required=True)
-    for flag in ('kind', 'question', 'position', 'prediction', 'stop-condition', 'round', 'result', 'coverage-gap',
-                 'decision', 'reason', 'action', 'due', 'stop-if', 'method', 'why-not-smoke-test',
-                 'commitment', 'outcome', 'observed'):
-        parser.add_argument('--' + flag, default=None)
-    parser.add_argument('--confidence', type=int, default=None)
-    parser.add_argument('--source', action='append')
-    parser.add_argument('--url', action='append')
+    parser.add_argument('--workspace', type=Path, required=True, help='project folder that holds the case')
+    parser.add_argument('--case', required=True, help='registered case id')
+    for flag, text in HELP.items():
+        parser.add_argument('--' + flag, default=None, type=int if flag == 'confidence' else None, help=text)
+    parser.add_argument('--source', action='append', help='reveal: saved research file proving the result; repeat per file')
+    parser.add_argument('--url', action='append', help='reveal: whole address found in a source file; repeat per address')
     args = parser.parse_args(argv)
     try:
         ws = args.workspace
@@ -421,8 +449,11 @@ def main(argv=None):
         for dest in set().union(*USED.values()) - USED[a]:
             if getattr(args, dest) is not None:
                 raise ValueError(f'--{dest.replace("_", "-")} does not apply to {a}')
-        if a == 'commit' and args.method is None:
-            raise ValueError('--method is required for commit')
+        missing = [f'--{f}' for f in REQUIRED.get(a, ()) if getattr(args, f.replace('-', '_')) is None]
+        if a == 'open' and args.kind == 'gate' and args.stop_condition is None:
+            missing.append('--stop-condition')
+        if missing:
+            raise ValueError(f'{a} needs ' + ', '.join(missing))
         if a == 'show':
             print(cases.encoded(read_log(ws, case)), end='')
             return 0

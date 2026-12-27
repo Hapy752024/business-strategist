@@ -486,7 +486,7 @@ def test_cli_open_prediction_prints_record_and_instruction(tmp_path):
     out = cli('open', '--workspace', str(p), '--case', 'a', '--kind', 'prediction', '--question', 'Reply rate?',
               '--position', 'Brokers will answer.', '--prediction', '30%', '--confidence', '80')
     assert out.returncode == 0, out.stderr
-    assert out.stdout.splitlines()[-1] == 'Show the founder these recorded words. Reveal the result only in your next reply.'
+    assert out.stdout.splitlines()[-1] == 'Show the founder these recorded words, then run reveal with the saved result file.'
     assert json.loads(out.stdout.rsplit('\n', 2)[0])['id'] == 'R-001'
     shown = cli('show', '--workspace', str(p), '--case', 'a')
     assert shown.returncode == 0 and json.loads(shown.stdout)['rounds'][0]['prediction'] == '30%'
@@ -495,3 +495,14 @@ def test_cli_open_prediction_prints_record_and_instruction(tmp_path):
 def test_cli_unknown_case_exits_2_with_one_line(tmp_path):
     out = cli('show', '--workspace', str(topic(tmp_path)), '--case', 'nope')
     assert out.returncode == 2 and len(out.stderr.strip().splitlines()) == 1
+
+
+def test_cli_help_explains_every_flag_and_missing_flags_are_named_together(tmp_path):
+    h = cli('--help').stdout
+    for word in ('founder', 'assistant', 'prediction', 'confidence', 'smoke_test', 'continue', 'done'):
+        assert word in h, word
+    p = topic(tmp_path)
+    out = cli('open', '--workspace', str(p), '--case', 'a', '--kind', 'prediction')
+    assert out.returncode == 2 and '--question' in out.stderr and '--position' in out.stderr
+    out = cli('commit', '--workspace', str(p), '--case', 'a')
+    assert out.returncode == 2 and all(f in out.stderr for f in ('--action', '--due', '--stop-if', '--method'))

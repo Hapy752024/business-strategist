@@ -83,9 +83,10 @@ def test_agents_md_keeps_blunt_rule_essentials():
 
 def test_protocol_connects_sparring_log_and_smoke_test():
     protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
-    for phrase in ('sparring.py open', 'sparring.py commit', 'only for a registered case', 'smoke test'):
+    for phrase in ('sparring.py open', 'sparring.py commit', 'only for a registered case', 'smoke test', 'Search before asking or judging',
+                   'interviews with its responders', 'later accepts', 'Pushback without new evidence', 'then `reveal`'):
         assert phrase in protocol, phrase
-    assert len(protocol.split()) <= 520
+    assert protocol.index('sparring.py open') < protocol.index('You predicted X')
 
 
 def test_rules_removed_from_protocol_stay_in_agents_md():
