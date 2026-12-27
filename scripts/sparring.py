@@ -9,9 +9,11 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import html
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -32,7 +34,10 @@ GENERATED = {'manifest.json', 'experiment-card.json', 'message-variants.json', '
 ACCEPTED = ('accepted sources: files under market_research/, files under cases/<case>/market_research/ '
             '(not manifest.json or smoke-kit templates), and closed experiment cards with a result '
             '(cases/<case>/experiments/E-*.json)')
-URL_TOKEN = re.compile(r'https?://[^\s<>"\\]+')
+JSON_DEPTH = 3
+SENTENCE = ".,;:!?'*"
+# Characters that end an address without being part of it.
+LEFT_BREAK = set('"\'<>`|()[]{},;')
 
 
 def _text(name, value):
@@ -112,15 +117,22 @@ def open_round(root, case_id, *, kind, question, position, prediction=None, conf
     return _update(root, case_id, change)
 
 
-def _json_strings(value):
+def _json_strings(value, depth=JSON_DEPTH):
+    """Decoded string values; strings that hold JSON objects or arrays are decoded too."""
     if isinstance(value, str):
         yield value
+        if depth and value.lstrip()[:1] in {'{', '['}:
+            try:
+                inner = json.loads(value)
+            except ValueError:
+                return
+            yield from _json_strings(inner, depth - 1)
     elif isinstance(value, dict):
         for v in value.values():
-            yield from _json_strings(v)
+            yield from _json_strings(v, depth)
     elif isinstance(value, list):
         for v in value:
-            yield from _json_strings(v)
+            yield from _json_strings(v, depth)
 
 
 def _parsed(text):
@@ -138,25 +150,44 @@ def _parsed(text):
 
 def _searchable(text, doc):
     if doc is not None:
-        return list(_json_strings(doc))
-    text = text.replace('\\/', '/')
-    return [re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)]
+        strings = list(_json_strings(doc))
+    else:
+        text = text.replace('\\/', '/')
+        strings = [re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)]
+    return strings + [h for h in map(html.unescape, strings) if h not in strings]
 
 
-def _clean(token):
-    """Strip sentence punctuation and unmatched closing brackets from an address."""
-    while token:
-        if token[-1] in ".,;:!?'*":
-            token = token[:-1]
-        elif token[-1] in ')]}' and token.count(token[-1]) > token.count('([{'[')]}'.index(token[-1])]):
-            token = token[:-1]
-        else:
+def _right_edge_ok(url, after):
+    if not after or after[0].isspace() or after[0] in '"<>`|':
+        return True
+    if after[0] in ')]}':
+        return url.count('([{'[')]}'.index(after[0])]) <= url.count(after[0])
+    if ord(after[0]) > 127:
+        return unicodedata.category(after[0])[0] in 'PZ'
+    if re.match(r'[,;]https?://', after):
+        return True
+    run = re.match(r"[.,;:!?'*]+", after)
+    return bool(run) and _right_edge_ok(url, after[run.end():])
+
+
+def _left_edge_ok(before):
+    run = []
+    for ch in reversed(before):
+        if ch.isspace() or ch in LEFT_BREAK or ord(ch) > 127:
             break
-    return token
+        run.append(ch)
+    return '://' not in ''.join(reversed(run))
 
 
-def _addresses(texts):
-    return {_clean(t) for text in texts for t in URL_TOKEN.findall(text)}
+def _occurs(url, texts):
+    """True if the whole address occurs: it does not start inside, or run on into, a longer one."""
+    for text in texts:
+        start = text.find(url)
+        while start != -1:
+            if _left_edge_ok(text[:start]) and _right_edge_ok(url, text[start + len(url):]):
+                return True
+            start = text.find(url, start + 1)
+    return False
 
 
 def _check_url(url):
@@ -179,11 +210,9 @@ def _source(root, case_id, relative):
     if path == _path(root, case_id) or parts[-1] in GENERATED or not path.is_file():
         raise bad
     raw = path.read_bytes()
-    text = raw.decode('utf-8', 'replace')
-    if not raw.strip(b'\0 \t\r\n\x0b\x0c'):
-        raise ValueError(f'source is empty: {relative}; {ACCEPTED}')
+    text = raw.decode('utf-8-sig', 'replace')
     doc = _parsed(text)
-    if isinstance(doc, (dict, list)) and not doc:
+    if not text.replace('\0', '').strip() or (doc is None and text.strip() == 'null') or doc in ('', [], {}):
         raise ValueError(f'source is empty: {relative}; {ACCEPTED}')
     if experiment and not (isinstance(doc, dict) and doc.get('status') == 'closed' and doc.get('result') is not None):
         raise ValueError(f'source is an experiment card that is not closed with a result: {relative}; {ACCEPTED}')
@@ -203,10 +232,10 @@ def reveal(root, case_id, round_id, *, result, sources=(), urls=(), coverage_gap
         raise ValueError('reveal needs a source file, or a coverage_gap naming what was searched and what failed')
     if urls and not found:
         raise ValueError('urls need a source file that contains them')
-    addresses = _addresses(t for texts, _ in found.values() for t in texts)
+    texts = [t for strings, _ in found.values() for t in strings]
     for url in urls:
         _check_url(url)
-        if _clean(url) not in addresses:
+        if not _occurs(url, texts):
             raise ValueError(f'URL not found as a whole address in any source: {url}')
 
     def change(log):

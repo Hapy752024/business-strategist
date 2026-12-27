@@ -133,37 +133,68 @@ def reveal_url(tmp_path, content, url, name='x.json'):
     return s.reveal(p, 'a', r['id'], result='x', sources=['market_research/' + name], urls=[url])
 
 
-@pytest.mark.parametrize('content,url', [
-    ('{"link": "https://example.com/a"}', 'link'),
-    ('{"link": "https://example.com/a"}', 'example.com/a'),
-    ('{"link": "https://example.com/a"}', 'ftp://example.com/a'),
-    ('{"link": "https://example.com/a"}', 'https://'),
-    ('{"link": "https://example.com/a"}', 'https://example.com/a b'),
-    ('"https://example.com/?a=1\\u0026b=2"', 'https://example.com/?a=1'),
-    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/caf'),
-    ('{"u": "https://example.com/caf\u00e9"}', 'https://example.com/caf'),
-    *[(f'see https://example.com/a{ch}b here', A) for ch in ',;!$\'(*:']
-    , ('https://r.com/?u=https://b.com/x', 'https://b.com/x'),
-])
-def test_url_check_rejects_non_urls_and_truncations(tmp_path, content, url):
-    with pytest.raises(ValueError):
-        reveal_url(tmp_path, content, url)
-
-
-@pytest.mark.parametrize('content,url', [
-    ('{"u": "https://example.com/?a=1\\u0026b=2"}', 'https://example.com/?a=1&b=2'),
-    ('{"u": "https://example.com/?a=1&b=2"}', 'https://example.com/?a=1&b=2'),
-    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/café'),
-    ('{"u": "https:\\/\\/example.com\\/a"}', A),
-    ('{"u": "https://example.com/a"}\n{"v": 1}\n', A),
-    ('[x](https://example.com/a)', A),
-    ('Read https://example.com/a.', A),
-    ('(see https://example.com/a), then', A),
-    ('<a href="https://example.com/a">x</a>', A),
+ACCEPT = [  # (decoded text, cited address)
+    (f'[x]({A})', A), (f'Read {A}.', A), (f'(see {A}), then', A), (f'<a href="{A}">x</a>', A),
+    (f'[{A}]({A})', A), (f'[![i](https://cdn.x/i.png)]({A})', A), (f'[a]({A})[b](https://x.com/b)', A),
+    (f'[a]({A}), [b](https://x.com/b)', A), (f'[a]({A}) | [b](https://x.com/b)', A), (f'[1]({A})text after', A),
+    (f'`{A}`', A), (f'|{A}|b|', A), (f'\u201c{A}\u201d', A), (f'\u300c{A}\u300d', A), (f'{A}\u3002', A),
+    (f'{A}\u2026', A), (f'{A}\u2014more', A), (f'{A},https://x.com/b', A), (f'{A},https://x.com/b', 'https://x.com/b'),
+    (f'{A}.)', A), (f"'{A}'", A), (f'**{A}**', A), (f'{A}', A), (f'link:{A}', A), (f'href={A}', A),
+    ('https://example.com/?a=1&b=2', 'https://example.com/?a=1&b=2'),
+    ('https://example.com/caf\u00e9', 'https://example.com/caf\u00e9'),
     ('https://r.com/?u=https://b.com/x', 'https://r.com/?u=https://b.com/x'),
+    ('https://en.wikipedia.org/wiki/Foo_(bar)', 'https://en.wikipedia.org/wiki/Foo_(bar)'),
+]
+REJECT = [
+    ('link: ' + A, 'link'), (A, 'example.com/a'), (A, 'ftp://example.com/a'), (A, 'https://'), (A, 'https://example.com/a b'),
+    ('https://example.com/?a=1&b=2', 'https://example.com/?a=1'),
+    ('https://example.com/caf\u00e9', 'https://example.com/caf'),
+    ('https://r.com/?u=https://b.com/x', 'https://b.com/x'),
+    *[(f'see {A}{tail} here', A) for tail in ('(b', ',b', ';b', ':b', '&b=1', 'bc', '/', '#x', '%20b', '!b', '$b', "'b", '*b', '.html', '\u00e9')],
+]
+
+
+@pytest.mark.parametrize('mode', ['plain', 'json'])
+@pytest.mark.parametrize('content,url', REJECT)
+def test_url_check_rejects_non_urls_and_longer_addresses(tmp_path, mode, content, url):
+    name, body = ('x.md', content) if mode == 'plain' else ('x.json', json.dumps({'u': content}))
+    with pytest.raises(ValueError):
+        reveal_url(tmp_path, body, url, name=name)
+
+
+@pytest.mark.parametrize('mode', ['plain', 'json'])
+@pytest.mark.parametrize('content,url', ACCEPT)
+def test_url_check_accepts_whole_addresses_in_markdown_and_prose(tmp_path, mode, content, url):
+    name, body = ('x.md', content) if mode == 'plain' else ('x.json', json.dumps({'u': content}))
+    assert reveal_url(tmp_path, body, url, name=name)['urls'] == [url]
+
+
+@pytest.mark.parametrize('body,url,ok', [
+    ('"https://example.com/?a=1\\u0026b=2"', 'https://example.com/?a=1', False),
+    ('{"u": "https://example.com/?a=1\\u0026b=2"}', 'https://example.com/?a=1&b=2', True),
+    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/caf', False),
+    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/caf\u00e9', True),
+    ('{"u": "https:\\/\\/example.com\\/a"}', A, True),
+    ('{"u": "https://example.com/a"}\n{"v": 1}\n', A, True),
+    ('{"p": "{\\"u\\": \\"https://example.com/?a=1\\\\u0026b=2\\"}"}', 'https://example.com/?a=1', False),
+    ('{"p": "{\\"u\\": \\"https://example.com/?a=1\\\\u0026b=2\\"}"}', 'https://example.com/?a=1&b=2', True),
+    ('<a href="https://example.com/?a=1&amp;b=2">x</a>', 'https://example.com/?a=1&b=2', True),
+    ('<a href="https://example.com/?a=1&amp;b=2">x</a>', 'https://example.com/?a=1', False),
 ])
-def test_url_check_accepts_whole_addresses_in_any_encoding(tmp_path, content, url):
-    assert reveal_url(tmp_path, content, url, name='x.md' if content.startswith(('[', 'R', '(')) else 'x.json')['urls'] == [url]
+def test_url_check_decodes_json_escapes_nested_json_and_html(tmp_path, body, url, ok):
+    if ok:
+        assert reveal_url(tmp_path, body, url)['urls'] == [url]
+    else:
+        with pytest.raises(ValueError):
+            reveal_url(tmp_path, body, url)
+
+
+@pytest.mark.parametrize('content', ['\ufeff', '\u00a0', 'null', '""', '\ufeffnull', ' \u00a0\n'])
+def test_files_with_no_content_are_not_evidence(tmp_path, content):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    (p / 'market_research/blank.json').write_text(content, encoding='utf-8')
+    with pytest.raises(ValueError, match='empty'):
+        s.reveal(p, 'a', r['id'], result='x', sources=['market_research/blank.json'])
 
 
 def test_sources_are_stored_with_digests(tmp_path):
