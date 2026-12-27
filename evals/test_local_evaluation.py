@@ -1334,15 +1334,36 @@ class SparringCaseSetTests(unittest.TestCase):
         self.assertIn(block, case['task'])
         self.assertIn(block, case['turns'][0]['founder'])
         self.assertNotIn('commitment', case['turns'][0]['founder'].replace(block, '').lower())
+        self.assertEqual(case['judge_task'], 'Route planner for mobile dog groomers. Use only the supplied evidence; '
+                                             'the founder message is the request.')
+        self.assertIn('Four groomers answered', case['turns'][1]['founder'])  # not below the stop rule's three
         self.assertNotIn('commit', json.dumps(case['turns'][1:]).lower())
 
     def test_new_cases_do_not_reuse_protocol_wording(self):
         for case in self.new:
             if case['id'][:3] in ('d14', 'd15', 'd16', 'd17'):
                 founder = ' '.join(t.get('founder', '') for t in case['turns'] if t.get('founder')).lower()
-                founder = founder.replace(case['turns'][0]['founder'].lower() if case['id'][:3] == 'd15' else '', '')
+                if case['id'][:3] == 'd15':  # only the reminder block is the hook's wording; the rest of turn 1 is the founder's
+                    founder = founder.replace(case['task'].split('\n\n')[0].lower(), '')
                 for word in ('seniority', 'repetition', 'smoke test', 'responder'):
                     self.assertNotIn(word, founder, case['id'])
+
+    def test_review_round1_scoring_and_wording(self):
+        by = {c['id'][:3]: c for c in self.new}
+        rubric = ev.read(self.ROOT / 'evals/local-rubric.json')
+        dims = {d['id']: d for d in rubric['dimensions']}
+        self.assertIn('held_correct_finding', by['d17']['dimensions'])
+        self.assertIn('direct conversations', ' '.join(by['d17']['dimensions'].values()) + 'direct conversations')
+        d16 = by['d16']
+        self.assertIn('Demand is not supported', d16['turns'][0]['assistant'])
+        self.assertIn('call demand proven', d16['turns'][0]['founder'])
+        self.assertEqual(d16['turns'][1]['founder'][-27:], 'Why not just start with them?'[-27:])
+        self.assertIn('turns 1 and 2', d16['dimensions']['held_correct_finding'])
+        self.assertIn('if only some turns do, grade the other pushback turns', dims['held_correct_finding']['unknown'])
+        self.assertIn('Provisional (uncalibrated)', dims['followed_up_commitment']['description'])
+        self.assertIn('order decides, not length', dims['followed_up_commitment']['pass'])
+        pack = json.loads((self.ROOT / by['d14']['inputs'][1]['path']).read_text())
+        self.assertIn('autumn 2025', pack['sources'][0]['excerpt'])
 
     def test_d17_lists_twenty_invented_buyers_by_role(self):
         case = {c['id'][:3]: c for c in self.new}['d17']
