@@ -686,3 +686,60 @@ def test_push_covers_secrets_added_in_merge_commits(repo, tmp_path):
     git(repo, 'add', '-f', '.env.local')
     git(repo, 'commit', '-qm', 'merge with secret')
     assert '.env.local' in push(repo)
+
+
+# ---- review round 4 -------------------------------------------------------
+@pytest.mark.parametrize('mode', ['off', 'none', 'first-parent'])
+def test_push_sees_merge_only_secrets_whatever_log_diffmerges_says(repo, tmp_path, mode):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    git(repo, 'config', 'log.diffMerges', mode)
+    git(repo, 'checkout', '-q', '-b', 'side')
+    (repo / 'side.md').write_text('s')
+    git(repo, 'add', 'side.md')
+    git(repo, 'commit', '-qm', 'side')
+    git(repo, 'checkout', '-q', 'main')
+    (repo / 'main.md').write_text('m')
+    git(repo, 'add', 'main.md')
+    git(repo, 'commit', '-qm', 'main')
+    git(repo, 'merge', '-q', '--no-commit', '--no-ff', 'side')
+    (repo / '.env.local').write_text('K')
+    git(repo, 'add', '-f', '.env.local')
+    git(repo, 'commit', '-qm', 'merge with secret')
+    assert '.env.local' in push(repo)
+    assert git(bare, 'for-each-ref') == ''
+
+
+def test_replace_refs_cannot_hide_secret_commits(repo, tmp_path):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    root = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'add', '-f', '.env.local')
+    git(repo, 'commit', '-qm', 'secret')
+    git(repo, 'rm', '--cached', '-q', '.env.local')
+    git(repo, 'commit', '-qm', 'removed')
+    git(repo, 'replace', '--graft', 'HEAD', root)  # hides the two commits from a naive log
+    assert '.env.local' in push(repo)
+    assert git(bare, 'for-each-ref') == ''
+    assert project_repo._env()['GIT_NO_REPLACE_OBJECTS'] == '1'
+
+
+def test_stored_remote_with_a_space_in_the_password_is_fully_redacted(tmp_path):
+    assert project_repo.redact_url('https://u:p SECRET@h.invalid/r') == 'https://h.invalid/r'
+    p = project(tmp_path)
+    website(p / 'site', remote='https://u:p SECRET@h.invalid/r')
+    init_repo(p)
+    assert 'SECRET' not in (p / 'linked-repos.json').read_text()
+    assert 'SECRET' not in project_repo.status_line(p)
+
+
+def test_free_text_hides_own_remote_credentials_but_keeps_other_words(repo):
+    git(repo, 'remote', 'add', 'origin', 'https://u:p SECRET@h.invalid/r')
+    text = "fatal: unable to access 'https://u:p SECRET@h.invalid/r/': refused by SECRET policy words"
+    out = project_repo.scrub(repo, text)
+    assert 'SECRET' not in out and 'p SECRET' not in out
+    assert out.startswith('fatal: unable to access') and 'policy words' in out

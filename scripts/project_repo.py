@@ -39,14 +39,47 @@ def redact(text: str) -> str:
     apart, so the whole address is withheld. Otherwise userinfo is dropped up
     to the last `@`, and the query and fragment are dropped.
     """
-    def clean(match):
-        scheme, rest = match.group(0).split('://', 1)
+    return re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', lambda m: _clean_url(m.group(0)), text)
+
+
+def _clean_url(url: str) -> str:
+    scheme, rest = url.split('://', 1)
+    cut = re.search(r'[?#]', rest)
+    if cut and '@' in rest[cut.start():]:
+        return f'{scheme}://[redacted]'
+    rest = rest[:cut.start()] if cut else rest
+    return f"{scheme}://{rest.rsplit('@', 1)[-1]}"
+
+
+def redact_url(url: str) -> str:
+    """For a stored address: the whole string is one URL, spaces included."""
+    return _clean_url(url) if re.match(r'[A-Za-z][A-Za-z0-9+.-]*://', url) else url
+
+
+def scrub(project: Path, text: str) -> str:
+    """redact(), plus every credential piece of the project's own remotes, wherever it appears."""
+    text = redact(text)
+    try:
+        urls = _run(Path(project), 'config', '--get-regexp', r'^remote\..*\.url$', check=False).stdout.splitlines()
+    except RuntimeError:
+        return text
+    pieces = set()
+    for line in urls:
+        url = line.split(None, 1)[-1]
+        if '://' not in url:
+            continue
+        rest = url.split('://', 1)[1]
         cut = re.search(r'[?#]', rest)
-        if cut and '@' in rest[cut.start():]:
-            return f'{scheme}://[redacted]'
-        rest = rest[:cut.start()] if cut else rest
-        return f"{scheme}://{rest.rsplit('@', 1)[-1]}"
-    return re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', clean, text)
+        head = rest[:cut.start()] if cut else rest
+        if '@' in head:
+            userinfo = head.rsplit('@', 1)[0]
+            pieces.update([userinfo, *userinfo.replace(':', ' ').split()])
+        if cut:
+            query = rest[cut.start():]
+            pieces.update([query, *re.split(r'[?#&=\s]+', query)])
+    for piece in sorted((p for p in pieces if len(p) > 1), key=len, reverse=True):
+        text = text.replace(piece, '[redacted]')
+    return text
 
 
 def zeroed(path: Path) -> bool:
@@ -89,7 +122,7 @@ _DEADLINE: float | None = None  # monotonic time by which every git call must be
 
 def _env() -> dict:
     env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_SSH')}
-    env.update(GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='true', SSH_ASKPASS='true', SSH_ASKPASS_REQUIRE='never',
+    env.update(GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1', GIT_ASKPASS='true', SSH_ASKPASS='true', SSH_ASKPASS_REQUIRE='never',
                GCM_INTERACTIVE='never', GIT_LITERAL_PATHSPECS='1',
                GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=8')
     return env
@@ -141,7 +174,7 @@ def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: st
     _signal_group(proc, signal.SIGKILL)  # nothing may outlive the call
     done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     if check and done.returncode:
-        raise RuntimeError(redact(err.strip() or out.strip()))
+        raise RuntimeError(scrub(cwd, err.strip() or out.strip()))
     return done
 
 
@@ -210,7 +243,7 @@ def nested_repos(project: Path) -> list[str]:
 def _link_info(project: Path, rel: str) -> dict:
     remote = _run(project / rel, 'remote', 'get-url', 'origin', check=False).stdout.strip()
     commit = _run(project / rel, 'rev-parse', 'HEAD', check=False).stdout.strip()
-    return {'path': rel, 'remote': redact(remote), 'commit': commit}
+    return {'path': rel, 'remote': redact_url(remote), 'commit': commit}
 
 
 def _write_if_changed(path: Path, text: str) -> None:
@@ -359,7 +392,7 @@ def secrets_in_history(project: Path) -> list[str]:
 
     Local tracking refs say nothing about what a remote holds, so nothing is excluded.
     """
-    out = _git(Path(project), '-c', 'log.showRoot=true', 'log', '-m', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
+    out = _git(Path(project), '-c', 'log.showRoot=true', 'log', '--diff-merges=separate', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
     return sorted({n for n in out.split('\0') if n and _is_secret_path(n)})
 
 
@@ -377,7 +410,7 @@ def push(project: Path, timeout: float = 10) -> str:
     except RuntimeError as exc:
         return f'failed: {redact(str(exc))}'
     if proc.returncode:
-        lines = redact(proc.stderr).strip().splitlines()
+        lines = scrub(project, proc.stderr).strip().splitlines()
         return 'failed: ' + (lines[-1] if lines else f'exit {proc.returncode}')
     return 'pushed'
 
@@ -386,7 +419,7 @@ def status_line(project: Path) -> str:
     project = Path(project)
     last = _git(project, 'log', '-1', '--format=%h %cs %s', check=False) or 'no commits'
     dirty = len(_git(project, 'status', '--porcelain', check=False).splitlines())
-    remote = redact(_git(project, 'remote', 'get-url', 'origin', check=False)) or 'none'
+    remote = redact_url(_git(project, 'remote', 'get-url', 'origin', check=False)) or 'none'
     return f'{project.name}: last {last}; {dirty} uncommitted; remote {remote}; autopush {"on" if autopush(project) else "off"}'
 
 
