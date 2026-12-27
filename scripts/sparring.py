@@ -36,14 +36,13 @@ ACCEPTED = ('accepted sources: files under market_research/, files under cases/<
             '(not manifest.json or smoke-kit templates), and closed experiment cards with a result '
             '(cases/<case>/experiments/E-*.json)')
 JSON_DEPTH = 3
-LEFT_SCAN = 4000
 ENTITY = re.compile(r'&(#[0-9]+|#[xX][0-9a-fA-F]+|\w+);')
-UNICODE_ESCAPE = re.compile(r'\\u[0-9a-fA-F]{4}')
-RUN = re.compile(r"[.,;:!?'*]+")
-NEXT_URL = re.compile(r'[,;]https?://')
-SENTENCE = ".,;:!?'*"
-# Characters that end an address without being part of it.
-LEFT_BREAK = set('"\'<>`|()[]{},;')
+UNICODE_ESCAPES = re.compile(r'(?:\\u[0-9a-fA-F]{4})+')
+# Sentence punctuation ends an address only when an end follows it: `it's` and `v1.2` run on.
+SENTENCE = re.compile("[.,;:!?'*\u2019\u2013]*")
+# An escaped line break, tab or quote; any other backslash (`\\_`, `\\u0026`, `\\x26`) hides more of the address.
+ESCAPED_END = re.compile(r'\\+(?:["\snrt]|$)')
+TYPOGRAPHIC_ENDS = '\u2014\u2015\u2026\u3002\uff0e\uff61\u3001\uff0c\uff64\uff01\uff1f\uff1b\uff1a\u060c\u061b\u061f\u06d4\u0964'
 
 
 def _text(name, value):
@@ -174,8 +173,7 @@ def _unescape(text):
 
 
 def _plain(text):
-    text = text.replace('\\/', '/')
-    return re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)
+    return UNICODE_ESCAPES.sub(lambda m: json.loads(f'"{m.group()}"'), text.replace('\\/', '/'))
 
 
 def _searchable(text, doc):
@@ -190,30 +188,32 @@ def _searchable(text, doc):
     return strings + [d for x in strings if (d := _unescape(x)) != x]
 
 
+def _ends(c):
+    """Characters that never belong to an address: space, quotes, `<>|`, typographic brackets and stops."""
+    return (c.isspace() or c in '"<>`|' or c in TYPOGRAPHIC_ENDS
+            or (c > '\x7f' and c != '\u2019' and unicodedata.category(c) in {'Pi', 'Pf', 'Ps', 'Pe'}))
+
+
 def _right_edge_ok(url, text, i):
     """Does the address, ending at text[i], end there rather than run on into a longer one?"""
-    if i >= len(text) or text[i].isspace() or text[i] in '"<>`|':
+    end = SENTENCE.match(text, i).end()
+    if end >= len(text) or _ends(text[end]) or ESCAPED_END.match(text, end):
         return True
-    c = text[i]
-    if c in ')]}':
-        return url.count('([{'[')]}'.index(c)]) <= url.count(c)
-    if c == '\\':
-        return not UNICODE_ESCAPE.match(text, i)
-    if ord(c) > 127:
-        return unicodedata.category(c)[0] in 'PZ'
-    if NEXT_URL.match(text, i):
-        return True
-    run = RUN.match(text, i)
-    return bool(run) and _right_edge_ok(url, text, run.end())
+    if text[end] in ')]}':
+        return url.count('([{'[')]}'.index(text[end])]) <= url.count(text[end])
+    return text[i] in ',;' and text.startswith(('http://', 'https://'), i + 1)
 
 
 def _left_edge_ok(text, start):
-    """The address must not start inside another one (a `://` earlier in the same run)."""
-    for i in range(start - 1, max(start - LEFT_SCAN, 0) - 1, -1):
-        ch = text[i]
-        if ch.isspace() or ch in LEFT_BREAK or ord(ch) > 127:
+    """The address must not start inside another one (a `://` earlier in the same run).
+
+    Linear overall: the scan stops at the `://` of the previous occurrence at the latest.
+    """
+    for i in range(start - 1, -1, -1):
+        c = text[i]
+        if _ends(c) or c in "'()[]{},;" or (c == '\\' and text[i + 1] in 'nrt'):
             return True
-        if ch == ':' and text.startswith('://', i):
+        if c == ':' and text.startswith('://', i):
             return False
     return True
 

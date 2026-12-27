@@ -1,6 +1,9 @@
 """Sparring log: predictions, gate arguments and commitments, recorded without edits."""
+import html
+import itertools
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -219,13 +222,138 @@ def test_complete_entities_are_decoded(tmp_path, mode, entity):
     ('{\\"u\\": \\"' + A + '\\"}', A, True),
     (A + '\\u0026b=2', A, False),
     (json.dumps({'p': A + '\\u0026b=2'}), A, False),
+    *[(A + tail, A, False) for tail in ('\\_b', '\\\\_b', '\\-b', '\\x26b=2', '\\\\u0026b=2', "\\'b", '\\.b', '.\\_b')],
+    *[(A + tail, A, True) for tail in ('\\tnext', '\\r\\nnext', '.\\nnext', '\\\\\\"', '\\')],
+    (f'{A}\\nhttps://x.com/b\\n', 'https://x.com/b', True),
+    ('https://r.com/a\\_b?u=https://x.com/b', 'https://x.com/b', False),
+    ('https://r.com/\u00e9?u=https://x.com/b', 'https://x.com/b', False),
+    (f"['{A}','https://x.com/b']", 'https://x.com/b', True),
 ])
-def test_backslash_ends_an_address_unless_it_starts_a_unicode_escape(tmp_path, body, url, ok):
+def test_backslash_ends_an_address_only_as_an_escaped_break_or_quote(tmp_path, body, url, ok):
     if ok:
         assert reveal_url(tmp_path, body, url, name='x.md')['urls'] == [url]
     else:
         with pytest.raises(ValueError):
             reveal_url(tmp_path, body, url, name='x.md' if body.startswith('http') else 'x.json')
+
+
+# The property behind the tables: a source proves an address only as a whole, never a shorter one.
+ADDRESSES = [
+    'https://example.com/foo_bar_baz/page-2.html', 'https://sub.example.co.uk:8080/~user/a+b/@me/$x!y/*/z/',
+    'https://example.com/s?a=1&b=2&section=3&params=4&lt=5&copy=6&notit=7&amp=8',
+    'https://example.com/?q=a%20b%2Fc&u=https%3A%2F%2Fx.com%2Fy#frag-1_2', 'https://example.com/app#/route/1?tab=x;y=1,2',
+    'https://en.wikipedia.org/wiki/Foo_(bar)_baz_(qux)', 'https://example.com/?f[0]=a&f[]=b&g={1,2}&h=(a(b)c)',
+    "https://example.com/it's/a...b/v1.2.3/12:30", 'https://web.archive.org/web/2020/https://example.com/a',
+    'https://example.com/caf\u00e9/\u6771\u4eac/\U0001f600/x', 'https://b\u00fccher.example/stra\u00dfe?name=\u00fc&t=\u00e9',
+    'https://en.wikipedia.org/wiki/Michelson\u2013Morley_experiment', 'https://ja.wikipedia.org/wiki/\u30b8\u30e7\u30f3\u30fb\u30ec\u30ce\u30f3',
+    'https://example.com/it\u2019s-here', 'https://ca.wikipedia.org/wiki/Paral\u00b7lel', 'http://localhost/new/next/tab/read_',
+    # Addresses that contain a listed exception:
+    'https://example.com/what?', 'https://example.com/a)b', 'https://example.com/x\u2014y\u2026z\u3002w',
+    'https://example.com/a.)b', 'https://example.com/css?family=Roboto|Open+Sans', 'https://example.com/a,https://x.com/b',
+]
+# The only ways the rest of an address may begin after an accepted prefix. Each one is forced by an ACCEPT case.
+STOPS = "[.,;:!?'*\u2019\u2013]"
+EXCEPTIONS = {
+    'sentence punctuation ends the address': STOPS + '+$',              # Read A.
+    'closing bracket without a partner': STOPS + r'*[)\]}]',            # [1](A)text after; A.)
+    'typographic punctuation': STOPS + '*[\u2014\u2026\u3002]',         # A\u2014more
+    'table separator': STOPS + r'*\|',                                  # |A|b|
+    'comma directly before another address': r'[,;]https?://',          # A,https://x.com/b
+}
+
+
+def exception(prefix, rest):
+    for name, pattern in EXCEPTIONS.items():
+        if m := re.match(pattern, rest):
+            pair = {')': '(', ']': '[', '}': '{'}.get(m.group()[-1])
+            if pair is None or prefix.count(pair) <= prefix.count(m.group()[-1]):
+                return name
+    return None
+
+
+def accepted_prefixes(full, texts):
+    """(prefix, rest, exception or None) for every shorter valid address that the texts seem to prove."""
+    for end in range(len('http://x'), len(full)):
+        prefix, rest = full[:end], full[end:]
+        if s._occurs(prefix, texts) and is_address(prefix):
+            yield prefix, rest, exception(prefix, rest)
+
+
+def md(text):
+    return re.sub(r'([\\`*_{}\[\]()#+\-.!~&|])', r'\\\1', text)
+
+
+def esc(value, amp='\\u0026', **kw):
+    return json.dumps(value, **kw).replace('&', amp)
+
+
+def twice(u, **kw):
+    return '<script>var d = "' + json.dumps(esc({'u': u, 'v': 1}, **kw))[1:-1] + '";</script>'
+
+
+FORMS = {  # name: (writer, must the full address be accepted?)
+    'sentence': (lambda u: f'Please read {u} today.', True),
+    'sentence end': (lambda u: f'Please read {u}.\nThen more.', True),
+    'brackets': (lambda u: f'Sources ({u}), and more.', True),
+    'markdown link': (lambda u: f'See [the page]({u})and more.', True),
+    'markdown link, escaped text': (lambda u: f'- [{md(u)}]({u})\n', True),
+    'markdown escaped only': (lambda u: f'Read {md(u)} now', False),
+    'markdown minimal escapes': (lambda u: 'Read ' + re.sub(r'([_*~&#])', r'\\\1', u) + ' now', False),
+    'html': (lambda u: f'<a href="{html.escape(u)}">{html.escape(u)}</a>', True),
+    'html numeric': (lambda u: '<a href="' + u.replace('&', '&#38;') + '">x</a>', True),
+    'json': (lambda u: json.dumps({'u': u}), True),
+    'json raw unicode': (lambda u: json.dumps({'u': u}, ensure_ascii=False), True),
+    'json all escapes': (lambda u: esc({'u': u}).replace('/', '\\/'), True),
+    'json with markdown': (lambda u: json.dumps({'markdown': f'Read {md(u)} now\n[{md(u)}]({u})'}), True),
+    'json with escaped markdown only': (lambda u: json.dumps({'markdown': f'Read {md(u)}\nnow'}), False),
+    'json with html': (lambda u: json.dumps({'html': f'<a href="{html.escape(u)}">x</a>'}), True),
+    'json in json': (lambda u: json.dumps({'p': esc({'u': u})}), True),
+    'json in json in json': (lambda u: json.dumps({'p': json.dumps([esc({'u': u})])}), True),
+    'json lines': (lambda u: json.dumps({'u': u}) + '\n' + esc({'v': [u]}) + '\n', True),
+    'json lines in json': (lambda u: json.dumps({'p': esc({'u': u}) + '\n' + esc({'v': 1})}), False),
+    'json in script': (lambda u: f'<script>var d = {esc({"u": u})};</script>', True),
+    'json twice in script': (twice, False),
+    'json twice in script, raw unicode': (lambda u: twice(u, ensure_ascii=False), False),
+    'json thrice in script': (lambda u: '<script>' + json.dumps(twice(u)) + '</script>', False),
+    'hex escapes in script': (lambda u: "<script>u = '" + u.replace('&', '\\x26').replace('=', '\\x3d') + "';</script>", False),
+    'hex escapes in json': (lambda u: json.dumps({'js': "u = '" + u.replace('&', '\\x26').replace('=', '\\x3d') + "'"}), False),
+}
+
+
+def is_address(url):
+    try:
+        s._check_url(url)
+    except ValueError:
+        return False
+    return True
+
+
+def test_only_whole_addresses_are_accepted_in_every_form(tmp_path):
+    p = topic(tmp_path)
+    source, used, problems = p / 'market_research/x.txt', set(), []
+    for form, (write, must_accept) in FORMS.items():
+        for full in ADDRESSES:
+            source.write_text(write(full), encoding='utf-8')
+            _, texts, _ = s._source(p, 'a', 'market_research/x.txt')
+            if must_accept and not s._occurs(full, texts):
+                problems.append(f'{form}: rejected {full}')
+            for prefix, rest, name in accepted_prefixes(full, texts):
+                used.add(name)
+                if name is None:
+                    problems.append(f'{form}: accepted {prefix} + {rest}')
+    assert not problems, f'{len(problems)} problems\n' + '\n'.join(problems)
+    assert used == set(EXCEPTIONS)   # no exception is listed without need
+
+
+def test_no_character_pair_opens_a_prefix_hole():
+    """The same property for every one- and two-character sequence inside an address, in every form."""
+    chars = "a&=;:,!?_-.()[]{}'*~%$#/+@|n\u00e9\u2013\u2014\u2019\u30fb"
+    for pair in [*chars, *map(''.join, itertools.product(chars, repeat=2))]:
+        full = f'https://e.co/x{pair}z'
+        for form, (write, _) in FORMS.items():
+            text = write(full)
+            holes = [x for x in accepted_prefixes(full, s._searchable(text, s._parsed(text))) if x[2] is None]
+            assert not holes, (form, holes)
 
 
 def test_deeply_nested_brackets_are_plain_text(tmp_path):
