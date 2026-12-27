@@ -1005,7 +1005,7 @@ def budget_approval(root, case_id, ref):
         _check_budget_name(ref)
     except ValueError as exc:
         raise ValueError(f"{exc}; the card still points to {ref['path']}: plan a new card with `supersedes` set to this card's id "
-                         'and authorization_refs naming the new file') from None
+                         '(without `supersedes` if this card is already running) and authorization_refs naming the new file') from None
     bound = _bind_file_ref(root, case_id, ref)
     try:
         approval = load(safe(root, bound['path']))
@@ -1873,9 +1873,10 @@ def main(argv=None):
         if args.action not in {'recover', 'show'} and (args.workspace / PROJECT).exists() and load(args.workspace / PROJECT).get('controller_kind') == 'umbrella':
             args.workspace = safe(args.workspace, read_project(args.workspace)['subprojects']['business']['path'])
         if args.action == 'init':
-            initialize(args.workspace, args.title or args.workspace.name)
             from scripts import project_repo
-            project_repo.ensure_repository(args.workspace)
+            created = project_repo.new_project(args.workspace)
+            initialize(args.workspace, args.title or args.workspace.name)
+            project_repo.ensure_repository(created)
         elif args.action == 'add':
             add_case(args.workspace, args.case, args.title or args.case)
         elif args.action == 'rename':

@@ -116,6 +116,7 @@ def execute(args, root_override=None):
     else:
         root = args.base_dir / slugify(args.name)
     root = root_override or root
+    created_project = project_repo.new_project(root) if root_override is None else None
     if root_override is None and args.project and args.entry_mode == 'standalone':
         from scripts import subprojects
         parent = root.parent
@@ -124,7 +125,7 @@ def execute(args, root_override=None):
     if root_override is None and cases.locate_publication(root):
         result = run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode,
             handoff=args.business_to_brand or None)
-        project_repo.ensure_repository(root)
+        project_repo.ensure_repository(created_project)
         return result
     created = create_workspace(root)
     manifest_path = write_manifest(root, entry_mode=args.entry_mode, business_to_brand=args.business_to_brand,
@@ -133,8 +134,7 @@ def execute(args, root_override=None):
     if args.archive_stage and args.stage:
         archived_path = archive_stage(root, args.stage)
         archived = str(archived_path) if archived_path else None
-    if root_override is None:
-        project_repo.ensure_repository(root)
+    project_repo.ensure_repository(created_project)
 
     print(json.dumps({
         "platform": platform.system(),

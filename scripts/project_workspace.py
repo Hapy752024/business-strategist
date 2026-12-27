@@ -265,12 +265,13 @@ def main() -> int:
     migration.add_argument('--reason', required=True)
     args = parser.parse_args()
     if args.command == "create":
-        result = create_project(args.slug, business_workspace=args.business_workspace, brand_workspace=args.brand_workspace)
         try:
             from scripts import project_repo
         except ModuleNotFoundError:
             import project_repo
-        project_repo.ensure_repository(result.parent)
+        created = project_repo.new_project(PROJECTS_ROOT / slugify(args.slug))
+        result = create_project(args.slug, business_workspace=args.business_workspace, brand_workspace=args.brand_workspace)
+        project_repo.ensure_repository(created)
         print(json.dumps({"manifest": str(result), "revision": read_json(result)["manifest_revision"]}, indent=2))
     elif args.command == "link":
         revision = link_project(args.manifest.absolute(), track=args.track, workspace=args.workspace, active=args.active, standalone=args.standalone or args.entry_mode == 'standalone')

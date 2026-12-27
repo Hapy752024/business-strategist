@@ -209,3 +209,16 @@ def test_ledger_with_people_but_no_salt_is_refused(tmp_path, salt):
     assert 'Nothing was imported' in done.stderr and 'ana@' not in done.stderr
     assert ledger.read_bytes() == before and not (tmp_path / 'r.json').exists()
     assert salt_file.exists() is (salt is not None) and (salt is None or salt_file.read_text() == salt)
+
+
+def test_rows_without_an_id_are_never_followed_between_imports(tmp_path):
+    ledger = tmp_path / 'responders.json'
+    done = run_import(tmp_path, [('', 'signed_up', ''), ('bo@example.org', 'signed_up', '')], ledger)
+    assert done.returncode == 0 and '1 row had no id' in done.stdout, done.stderr
+    before = json.loads(ledger.read_text())
+    done = run_import(tmp_path, [('', 'booked', 'fit'), ('bo@example.org', 'booked', ''), ('', 'booked', '')], ledger)
+    assert '2 rows had no id' in done.stdout and 'cannot be followed between imports' in done.stdout
+    assert 'known people changed: 1' in done.stdout
+    after = json.loads(ledger.read_text())
+    assert after[0] == before[0] and after[1]['stage'] == 'booked'
+    assert 'had no id' not in run_import(tmp_path, [('bo@example.org', 'booked', '')], ledger).stdout

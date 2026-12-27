@@ -684,3 +684,17 @@ def test_kit_to_responder_interviews(business, tmp_path, git_identity):
     assert 'raw export' in (out / 'smoke-test-plan.md').read_text() and 'identities stay' not in (out / 'smoke-test-plan.md').read_text()
     for text in (tracker, ledger.read_text(), json.dumps(card)):
         assert 'example.com' not in text and 'Testperson' not in text
+
+
+def test_running_card_with_the_old_approval_name_needs_a_new_card_without_supersedes(business):
+    plan(business)
+    approve(business)
+    c.experiment_transition(business, 'a', 'E-one', 'start', 'start-1', 'start')
+    edit_card(business, lambda card: card.update(authorization_refs=[budget_ref(business, OLD_NAME)]))
+    assert '(without `supersedes` if this card is already running)' in blocked()
+    new = dict(library_id='message-smoke-test', authorization_refs=[budget_ref(business)])
+    with pytest.raises(ValueError, match='only planned or approved'):
+        c.experiment_plan(business, 'a', draft('E-two', supersedes='E-one', **new), 'plan-2', 'new file')
+    c.experiment_plan(business, 'a', draft('E-two', **new), 'plan-2', 'new file')
+    c.experiment_transition(business, 'a', 'E-two', 'approve', 'approve-2', 'approve')
+    assert page()['experiment_card'] == 'E-two'

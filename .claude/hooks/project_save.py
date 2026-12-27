@@ -78,7 +78,7 @@ def main() -> int:
         root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
         lines = run(root / "projects", time.monotonic())
         if lines:
-            text = "Project repositories:\n" + "\n".join(f"- {project_repo.printable(line, keep=chr(10))}" for line in lines)
+            text = "Project repositories:\n" + "\n".join(f"- {project_repo.printable(line)}" for line in lines)
     except Exception as exc:  # noqa: BLE001
         text = f"Project repositories could not be checked or saved ({type(exc).__name__})."
         print(f"project_save: {type(exc).__name__}", file=sys.stderr)

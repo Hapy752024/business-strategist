@@ -375,9 +375,10 @@ def main():
     p.add_argument('--title', default='')
     p.add_argument('--brief', default='')
     a = p.parse_args()
-    target = start(a.workspace, a.start, a.title, a.brief)
     from scripts import project_repo
-    project_repo.ensure_repository(a.workspace)
+    created = project_repo.new_project(a.workspace)
+    target = start(a.workspace, a.start, a.title, a.brief)
+    project_repo.ensure_repository(created)
     print(target)
 
 

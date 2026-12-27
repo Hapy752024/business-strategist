@@ -1032,10 +1032,9 @@ def resolve_run_dir(
         from scripts import project_repo
     except ModuleNotFoundError:
         import project_repo
-    new = cases.locate_publication(ROOT / candidate) is None and not (ROOT / candidate).exists()
+    created = project_repo.new_project(ROOT / candidate.expanduser())
     workspace = create_project_workspace(topic, workspace_arg, customer_segment)
-    if new:  # an existing project keeps the choice its founder made
-        project_repo.ensure_repository(workspace)
+    project_repo.ensure_repository(created)
     root = cases.locate(workspace)
     if case_id:
         if not root:

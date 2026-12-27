@@ -32,10 +32,11 @@ def main() -> int:
         candidate = business(candidate)
     if args.case and ((candidate / cases.PROJECT).exists() or (candidate / RESEARCH_MANIFEST_REL).exists()):
         cases.read_project(candidate)  # reject legacy case requests before any writes
+    created = project_repo.new_project(ROOT / candidate.expanduser(), ROOT)
     workspace = create_project_workspace(args.project, args.workspace, args.customer_segment)
     if args.case:
         cases.add_case(workspace, args.case, args.customer_segment or args.case)
-    project_repo.ensure_repository(workspace, ROOT)
+    project_repo.ensure_repository(created)
     controller = workspace / "project-manifest.json"
     print(
         json.dumps(

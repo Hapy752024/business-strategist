@@ -50,6 +50,10 @@ def _text(value) -> str:
     return '' if value is None else str(value).strip()
 
 
+def _pseudonym(ident: str, salt: str) -> str:
+    return 'R-' + hashlib.sha256((salt + '\0' + ident).encode()).hexdigest()[:12]
+
+
 def import_rows(rows: list[dict], mapping: dict, variants: set[str], salt: str = '') -> tuple[list[dict], dict, list[dict]]:
     people, order, unmapped = {}, [], []
     for index, row in enumerate(rows):
@@ -82,8 +86,7 @@ def import_rows(rows: list[dict], mapping: dict, variants: set[str], salt: str =
         funnel = counts.setdefault(person['variant'], {}).setdefault(person['source'], _empty())
         for name in STAGES[:STAGES.index(person['stage']) + 1]:
             funnel[name] += 1
-        pseudonym = 'R-' + hashlib.sha256((salt + '\0' + ident).encode()).hexdigest()[:12]
-        responders.append({'id': pseudonym, **person})
+        responders.append({'id': _pseudonym(ident, salt), **person})
     return responders, counts, unmapped
 
 
@@ -102,14 +105,18 @@ def _stored_salt(path: Path) -> str:
     return path.read_text().strip('\0 \t\r\n') if path.is_file() else ''
 
 
-def merge_people(existing: list[dict], imported: list[dict]) -> tuple[list[dict], int, int]:
-    """(ledger rows, new people, changed people). A known person only moves forward; hand-entered data stays."""
+def merge_people(existing: list[dict], imported: list[dict], nameless: set[str] = frozenset()) -> tuple[list[dict], int, int]:
+    """(ledger rows, new people, changed people). A known person only moves forward; hand-entered data stays.
+
+    ``nameless`` ids come from a row number, so a match may be someone else: such a row changes nothing."""
     known = {r.get('id'): r for r in existing}
     new, changed = [], 0
     for person in imported:
         row = known.get(person['id'])
         if row is None:
             new.append(person)
+            continue
+        if person['id'] in nameless:
             continue
         update = {}
         if row.get('stage') in STAGES and STAGES.index(person['stage']) > STAGES.index(row['stage']):
@@ -193,13 +200,17 @@ def main(argv=None) -> int:
               'and copy hand-entered notes over. Nothing was imported.', file=sys.stderr)
         return 2
     salt = _ledger_salt(ledger) if ledger is not None else secrets.token_hex(16)
-    responders, counts, unmapped = import_rows(read_source(a.source), load_presets()[a.preset], set(card['variants']), salt)
+    rows, mapping = read_source(a.source), load_presets()[a.preset]
+    responders, counts, unmapped = import_rows(rows, mapping, set(card['variants']), salt)
+    skipped = {item['row'] for item in unmapped}
+    nameless = {_pseudonym(f'row-{i}', salt) for i, row in enumerate(rows)
+                if i not in skipped and not _text(_field(row, mapping['id_field']))}
     for item in unmapped:
         print(f"unmapped row {item['row']}: {item['reason']}", file=sys.stderr)
     if unmapped and not a.allow_unmapped:
         return 1
     if ledger is not None:
-        people, new, changed = merge_people(existing, responders)
+        people, new, changed = merge_people(existing, responders, nameless)
         ledger.write_text(json.dumps(people, indent=2) + '\n')
     a.out.write_text(json.dumps({'counts': counts, 'interpretation': None, 'assumption_updates': [],
                                  'limits': ['Volunteer signups, not customers.'] + (
@@ -208,6 +219,8 @@ def main(argv=None) -> int:
     print(a.out)
     if ledger is not None:
         print(f'{ledger}: new people: {new}, known people changed: {changed}')
+    if nameless:
+        print(f'{len(nameless)} row{"" if len(nameless) == 1 else "s"} had no id: each counts as one person, and they cannot be followed between imports')
     return 0
 
 

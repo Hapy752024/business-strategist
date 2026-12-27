@@ -858,6 +858,10 @@ REFUSED = 'the server refused the push; run git push in the project folder to se
     (' ! [remote rejected] main -> main (pre-receive hook declined)', REFUSED),
     ('remote: error: File big.bin is 120.00 MB; this exceeds the file size limit of 100.00 MB\n'
      ' ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
+    ('remote: error: File big.bin is 120.00 MB; this exceeds GitHub\'s file size limit of 100.00 MB\n'
+     'remote: error: GH001: Large files detected.\n ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
+    ('remote: fatal: pack exceeds maximum allowed size\n ! [remote rejected] main -> main (unpacker error)', 'file too large for the server'),
+    ('remote: The commit message exceeds 72 characters.\n ! [remote rejected] main -> main (pre-receive hook declined)', REFUSED),
     (' ! [rejected] main -> main (non-fast-forward)', 'rejected because the remote has newer commits'),
     ('To https://h.invalid/o/site413.git\n ! [rejected] main -> main (fetch first)', 'rejected because the remote has newer commits'),
     ("fatal: unable to access 'https://h.invalid/o/site413.git/': The requested URL returned error: 403", 'login needed or refused'),
@@ -899,6 +903,9 @@ def test_push_with_a_malformed_spaced_pushurl_gives_the_generic_reason(repo):
 from scripts import case_workspace, project_workspace, subprojects  # noqa: E402
 from scripts import project_repo as shared_repo  # noqa: E402  (the copy that the other scripts import)
 from scripts.evidence_scout import workspace as research  # noqa: E402
+import research_founder_playbooks as operators  # noqa: E402
+import workspace as top_workspace  # noqa: E402  (the copy that the evidence scripts import)
+from types import SimpleNamespace  # noqa: E402
 
 LATIN = os.fsdecode(b'caf\xe9.txt')
 
@@ -1011,8 +1018,25 @@ def research_run(monkeypatch, projects):
                              workspace_subdir='market_research/pain_points/runs')
 
 
+def playbooks(monkeypatch, projects):
+    """research_founder_playbooks.py with the collector replaced: no network, no child process."""
+    done = SimpleNamespace(returncode=1, stdout='', stderr='')
+    monkeypatch.setattr(operators, 'subprocess', SimpleNamespace(run=lambda command, **kw: SimpleNamespace(
+        **{**vars(done), 'returncode': int('--query-preview' not in command)})))
+    run_main(monkeypatch, operators, '--topic', 'Demo', '--archetype', 'local service', '--geo', 'US', '--language', 'en',
+             '--providers', 'hn')
+
+
+def init_project(monkeypatch, projects):
+    module = load_init_project()
+    monkeypatch.setattr(module, 'ROOT', project_repo.ROOT)
+    run_main(monkeypatch, module, '--project', 'Demo', '--workspace', projects / 'demo')
+
+
 CREATORS = {
     'research run': research_run,
+    'founder playbooks': playbooks,
+    'init_project': init_project,
     'subprojects start': lambda m, p: run_main(m, subprojects, '--workspace', p / 'demo', '--start', 'marketing'),
     'project_workspace create': lambda m, p: run_main(m, project_workspace, 'create', 'demo'),
     'case_workspace init': lambda m, p: case_workspace.main(['init', '--workspace', str(p / 'demo')]),
@@ -1024,18 +1048,24 @@ CREATORS = {
 @pytest.fixture
 def toolkit(tmp_path, monkeypatch):
     """The scripts create projects in a temporary folder; project_repo still guards only the real one."""
-    monkeypatch.setattr(research, 'ROOT', tmp_path)
+    for module in (research, top_workspace, operators):
+        monkeypatch.setattr(module, 'ROOT', tmp_path)
     monkeypatch.setattr(project_workspace, 'PROJECTS_ROOT', tmp_path / 'projects')
+    assert (tmp_path / 'projects').resolve() != (ROOT / 'projects').resolve()
     return tmp_path / 'projects'
 
 
+@pytest.fixture
+def armed(toolkit, monkeypatch):
+    """The temporary folder is the toolkit's own projects/ folder, so new projects get a repository."""
+    for module in (shared_repo, project_repo):
+        monkeypatch.setattr(module, 'ROOT', toolkit.parent)
+
+
 @pytest.mark.parametrize('how', CREATORS)
-def test_every_way_of_creating_a_project_makes_one_repository(toolkit, monkeypatch, capsys, how):
-    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
-    calls, real = [], shared_repo.ensure_repository
-    monkeypatch.setattr(shared_repo, 'ensure_repository', lambda *a, **k: calls.append(a) or real(*a, **k))
+def test_every_way_of_creating_a_project_makes_one_repository(toolkit, armed, monkeypatch, capsys, how):
     CREATORS[how](monkeypatch, toolkit)
-    assert (toolkit / 'demo/.git').is_dir() and len(calls) == 1
+    assert [p.parent.name for p in toolkit.rglob('.git')] == ['demo']
     assert git(toolkit / 'demo', 'log', '--format=%s') == 'chore: initial project snapshot'
     assert capsys.readouterr().err == ''
 
@@ -1047,18 +1077,92 @@ def test_creation_elsewhere_makes_no_repository(toolkit, monkeypatch, how):
 
 
 @pytest.mark.parametrize('how', CREATORS)
-def test_creation_survives_a_missing_identity(toolkit, monkeypatch, capsys, no_project_identity, how):
-    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
+def test_creation_survives_a_missing_identity(toolkit, armed, monkeypatch, capsys, no_project_identity, how):
     CREATORS[how](monkeypatch, toolkit)
     assert (toolkit / 'demo').is_dir() and not (toolkit / 'demo/.git').exists()
     assert 'warning: no project repository created' in capsys.readouterr().err
 
 
-def test_a_research_run_leaves_an_existing_project_as_it_is(toolkit, monkeypatch):
-    CREATORS['research run'](monkeypatch, toolkit)
-    monkeypatch.setattr(shared_repo, 'ROOT', toolkit.parent)
-    CREATORS['research run'](monkeypatch, toolkit)
-    assert not (toolkit / 'demo/.git').exists()
+def listing(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+
+
+def existing_project(projects, content):
+    (projects / 'demo/docs').mkdir(parents=True)
+    (projects / 'demo/docs/notes.md').write_bytes(content)
+    return projects / 'demo'
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_an_empty_folder_counts_as_a_new_project(toolkit, armed, monkeypatch, how):
+    (toolkit / 'demo').mkdir(parents=True)
+    CREATORS[how](monkeypatch, toolkit)
+    assert git(toolkit / 'demo', 'log', '--format=%s') == 'chore: initial project snapshot'
+
+
+@pytest.mark.parametrize('content', [b'mine', b'\0' * 64], ids=['healthy', 'zeroed'])
+@pytest.mark.parametrize('how', CREATORS)
+def test_an_existing_project_without_a_repository_never_gets_one(toolkit, armed, monkeypatch, capsys, how, content):
+    demo = existing_project(toolkit, content)
+    CREATORS[how](monkeypatch, toolkit)
+    assert listing(demo)['docs/notes.md'] == content
+    assert not [n for n in ('.git', '.gitignore', 'linked-repos.json') if (demo / n).exists()]
+    assert 'repository' not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_repeating_a_command_changes_nothing_about_repositories(toolkit, monkeypatch, how):
+    """A project that the same command made earlier, before projects had repositories."""
+    CREATORS[how](monkeypatch, toolkit)
+    before = listing(toolkit / 'demo')
+    for module in (shared_repo, project_repo):
+        monkeypatch.setattr(module, 'ROOT', toolkit.parent)
+    CREATORS[how](monkeypatch, toolkit)
+    after = listing(toolkit / 'demo')
+    assert not (toolkit / 'demo/.git').exists() and '.gitignore' not in after and set(before) <= set(after)
+    if 'research' not in how and 'playbooks' not in how:  # these add their run
+        assert after == before
+
+
+@pytest.mark.parametrize('how', CREATORS)
+def test_a_website_repository_in_the_project_folder_is_never_touched(toolkit, armed, monkeypatch, capsys, how):
+    site = website(toolkit / 'demo')
+    monkeypatch.setenv('GIT_OPTIONAL_LOCKS', '0')
+
+    def state():
+        return ((site / '.git/index').read_bytes(), (site / '.git/config').read_bytes(), git(site, 'rev-parse', 'HEAD'),
+                git(site, 'status', '--porcelain', '--untracked-files=no'), listing(site / '.git'))
+    before = state()
+    CREATORS[how](monkeypatch, toolkit)
+    assert state() == before and not (site / '.gitignore').exists()
+    assert 'repository' not in capsys.readouterr().err
+
+
+def test_a_refused_first_save_leaves_no_empty_repository(tmp_path, capsys):
+    folder = project_repo.new_project(tmp_path / 'projects/demo/business-analysis', tmp_path)
+    assert folder == tmp_path / 'projects/demo'
+    (folder / 'docs').mkdir(parents=True)
+    (folder / 'docs/bad.md').write_bytes(b'\0' * 9)
+    project_repo.ensure_repository(folder)
+    assert not (folder / '.git').exists() and (folder / 'docs/bad.md').read_bytes() == b'\0' * 9
+    err = capsys.readouterr().err
+    assert err.startswith('warning: no project repository created: refusing to commit: docs/bad.md')
+    (folder / 'docs/bad.md').write_text('fixed')
+    project_repo.ensure_repository(folder)
+    assert git(folder, 'log', '--format=%s') == 'chore: initial project snapshot'
+
+
+def test_a_repository_that_appears_while_the_project_is_created_is_left_alone(tmp_path):
+    folder = project_repo.new_project(tmp_path / 'projects/demo', tmp_path)
+    website(folder)
+    before = listing(folder)
+    project_repo.ensure_repository(folder)
+    assert listing(folder) == before
+
+
+def test_init_command_still_gives_an_existing_project_a_repository(tmp_path):
+    p = project(tmp_path)
+    assert init_repo(p) is True and init_repo(p) is False
 
 
 @pytest.mark.parametrize('name', ['workspace_cli', 'manage-brand-workspace'])
@@ -1084,6 +1188,13 @@ def test_brand_workspace_of_a_named_project_gets_one_repository(tmp_path, monkey
 @pytest.mark.parametrize('slug', ['_archive', '_infra', '.hidden'])
 def test_shared_folders_never_become_a_repository(tmp_path, slug):
     folder = tmp_path / 'projects' / slug / 'x'
-    folder.mkdir(parents=True)
-    project_repo.ensure_repository(folder, tmp_path)
-    assert not (tmp_path / 'projects' / slug / '.git').exists()
+    assert project_repo.new_project(folder, tmp_path) is None
+    project_repo.ensure_repository(None)
+
+
+def test_newline_in_a_project_folder_name_stays_on_its_line(tmp_path):
+    for slug in ('a\nb', 'c\nd'):
+        p = project(tmp_path, slug)
+    init_repo(p)
+    lines = session_start_text(p).splitlines()
+    assert len(lines) == 3 and lines[1].startswith('- a\\nb has no copy') and lines[2].startswith('- c\\nd has no copy')

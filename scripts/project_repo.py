@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import signal
 import sys
@@ -376,21 +377,52 @@ def init_repo(project: Path) -> bool:
     return True
 
 
-def ensure_repository(workspace: Path, root: Path | None = None) -> None:
-    """Give projects/<slug>/ its own repository; never fail project creation.
+def new_project(workspace: Path, root: Path | None = None) -> Path | None:
+    """The folder projects/<slug> of a workspace that a command is about to create; None when nothing new starts there.
 
-    A workspace outside projects/, or in a shared folder such as _archive, gets none."""
+    Ask before the command writes anything. Only a missing or empty folder is new: an existing project keeps its
+    state. A workspace outside projects/, or in a shared folder such as _archive, is no project."""
     projects = ((root or ROOT) / 'projects').resolve()
     resolved = Path(workspace).resolve()
     if projects not in resolved.parents:
-        return
-    slug = resolved.relative_to(projects).parts[0]
-    if slug.startswith(('_', '.')):
+        return None
+    folder = projects / resolved.relative_to(projects).parts[0]
+    if folder.name.startswith(('_', '.')):
+        return None
+    try:
+        return None if any(folder.iterdir()) else folder
+    except FileNotFoundError:
+        return folder
+    except OSError:
+        return None
+
+
+def ensure_repository(created: Path | None) -> None:
+    """Give the project that this command created (see `new_project`) its repository; never fail the command.
+
+    A repository that is already there is never touched, and a refused first save leaves none behind."""
+    if created is None or os.path.lexists(created / '.git'):
         return
     try:
-        init_repo(projects / slug)
+        init_repo(created)
     except (ValueError, RuntimeError, OSError) as exc:
-        print(f'warning: no project repository created: {printable(redact(str(exc)), keep=chr(10))}', file=sys.stderr)
+        state = 'no project repository created'
+        if (created / '.git').exists():
+            if _has_commit(created):
+                state = 'project repository created, but its state is unclear'
+            else:
+                shutil.rmtree(created / '.git', ignore_errors=True)  # made by this call, nothing saved in it
+                if (created / '.git').exists():
+                    state = f'an empty repository was left in {created / ".git"}'
+        print(f'warning: {state}: {printable(redact(str(exc)), keep=chr(10))}', file=sys.stderr)
+
+
+def _has_commit(project: Path) -> bool:
+    """True also when git cannot tell. --git-dir: never answer for an outer repository."""
+    try:
+        return _run(project, '--git-dir', str(project / '.git'), 'rev-parse', '-q', '--verify', 'HEAD', check=False).returncode == 0
+    except RuntimeError:
+        return True
 
 
 def has_remote(project: Path) -> bool:
@@ -411,9 +443,10 @@ def secrets_in_history(project: Path) -> list[str]:
 
 
 PUSH_REASONS = [
-    ('file too large for the server', ('http 413', 'error: 413', 'too large', 'file size limit', 'exceeds')),
+    ('file too large for the server', ('http 413', 'error: 413', 'too large', 'file size limit', 'gh001', 'exceeds maximum allowed size')),
     ('rejected because the remote has newer commits', ('(fetch first)', 'non-fast-forward')),
     ('the server refused the push; run git push in the project folder to see why', ('[remote rejected]',)),
+    ('file too large for the server', ('exceeds',)),
     ('the remote address is not valid', ('url rejected', 'bad/illegal format')),
     ('could not reach the server', ('could not resolve host', 'could not connect', 'connection refused', 'connection timed out',
                                     'network is unreachable', 'failed to connect', 'unable to connect')),
