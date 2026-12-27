@@ -128,7 +128,7 @@ See `budget.approval.json`; status pending. Only the founder edits that file: `s
 `requested_amount` (0 for a free channel). The experiment cannot be approved until its status is approved.
 
 ## Responder to interview funnel
-identified → exposed → responded → eligible → booked → attended → usable incident. Import results with
+identified → exposed → clicked → responded (left contact details) → eligible → booked → attended → usable incident. Import results with
 `import_responders.py`. Keep the raw export (names, emails) outside `projects/`; `responders.json` holds only pseudonyms.
 
 ## Stop rules

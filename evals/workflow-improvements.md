@@ -18,12 +18,11 @@ Single shared record for failures, problems and improvement candidates across th
 
 ### WF-057 — Setup check fails where system Python has no pytest
 
-- Priority/status: P3/open. First/last observed: 2026-12-27. Owner: Evaluation tooling.
+- Priority/status: P3/resolved. First/last observed: 2026-12-27. Owner: Evaluation tooling.
 - Observed: `python3 scripts/evaluate.py check` reports FAIL on a machine whose system Python has no pytest, because `scripts/validate_setup.sh` runs `python3 -m pytest`. The same suite passes through `uv`.
 - Expected behavior and impact: a missing test tool should be named as such. A permanent false FAIL teaches people to ignore the check.
 - Cause: confirmed; `scripts/validate_setup.sh:187` assumes pytest on system Python.
-- Next action: use `uv run` with the requirements files when system Python has no pytest, else report the check as not run.
-- Resolution/history: 2026-12-27 logged.
+- Resolution/history: 2026-12-27 `scripts/run_tests.sh` runs the suite in five parallel parts with system Python or, without pytest, through `uv`; without either, the setup check says NOT RUN and still fails. Tests in `tests/test_run_tests_script.py`. `evaluate.py check` now reports PASS on the machine that failed before (`evals/local-runs/20261227T200836Z-c16d24f24fb6`, local only).
 
 ### WF-056 — Improvement log missed findings and table rows
 
@@ -42,11 +41,12 @@ Single shared record for failures, problems and improvement candidates across th
   - Sparring command line: a non-integer `--confidence` prints a long usage text; the positional command has no help; `selection decision conflict` does not say that a new `--decision-id` is needed.
   - Sparring protocol: no rule for a founder who already holds the result and invites a guess, or for the order of reframing and heading when both apply.
   - Reminders: a retired case with an unreadable folder is still listed; links to logs or case folders are followed.
-  - Smoke test: a second import does not advance a known person's stage; `responded` counts clicks as well as signups; one budget approval can serve a replacement card for another test; JSON signup exports inside a project are not ignored, and an export already tracked stays tracked.
+  - Smoke test: a second import does not advance a known person's stage; one budget approval can serve a replacement card for another test.
   - Tests: push timeout, `status` command and `pending.json` under `business/` have thin coverage.
-- Expected behavior and impact: minor friction or unclear messages. The two smoke-test points on counting and JSON exports matter first once real signups arrive.
-- Next action: before the first smoke test with real people, fix the JSON export and `responded` points; take the rest when nearby code changes.
+- Expected behavior and impact: minor friction or unclear messages.
+- Next action: take these when nearby code changes.
 - Resolution/history: 2026-12-27 moved here from local working notes.
+- 2026-12-27 fixed the two signup points. A click is now its own stage (`clicked`), and `responded` means contact details were left; older cards without `clicked` keep their combined label. JSON files in experiment folders that hold email addresses as values are ignored, removed from the index, named at session start and, like tracked CSV or Excel exports, block a push when they are in the history. Tests in `tests/test_import_responders.py` and `tests/test_project_repo.py`. Remaining limits: an export with only names or phone numbers, or one outside an experiment folder, is not recognised.
 
 ### WF-054 — Starting the same new project twice at once made one command fail
 
@@ -396,7 +396,7 @@ Single shared record for failures, problems and improvement candidates across th
 
 | ID | Priority | Status | Area | Issue |
 | --- | --- | --- | --- | --- |
-| WF-057 | P3 | open | Setup check | Setup check fails where system Python has no pytest |
+| WF-057 | P3 | resolved | Setup check | Setup check fails where system Python has no pytest |
 | WF-056 | P2 | resolved | Improvement log | Improvement log missed findings and table rows |
 | WF-055 | P3 | deferred | Project repositories / sparring | Small review findings left open after the sparring-partner work |
 | WF-054 | P3 | resolved | Project creation | Starting the same new project twice at once made one command fail |

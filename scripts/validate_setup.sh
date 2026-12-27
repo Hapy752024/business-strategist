@@ -184,7 +184,14 @@ done
 
 echo ""
 echo "--- Workspace Tests ---"
-check "full Python test suite passes" python3 -m pytest -q --disable-warnings
+suite=0
+bash scripts/run_tests.sh || suite=$?
+if [ "$suite" -eq 3 ]; then
+    red "  NOT RUN  full Python test suite (see the line above)"
+    ((errors += 1))
+else
+    check "full Python test suite passes" test "$suite" -eq 0
+fi
 check "offline behavioral route evals pass" python3 scripts/run_behavioral_evals.py --repeat 3 >/dev/null
 check "agentic process comparison runs" python3 scripts/benchmark_agentic_process.py --output-dir /tmp/business-strategist-agentic-eval >/dev/null
 check "all installed skills are catalogued and routable" python3 scripts/validate_skill_routes.py

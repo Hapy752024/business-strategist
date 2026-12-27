@@ -8,7 +8,7 @@
       "channel_field": "channel",
       "stage_field": "stage",
       "segment_fit_field": "segment_fit",
-      "stage_values": {"visited": "exposed", "clicked": "responded", "signed_up": "responded", "qualified": "eligible",
+      "stage_values": {"visited": "exposed", "clicked": "clicked", "signed_up": "responded", "qualified": "eligible",
                        "booked": "booked", "interviewed": "attended", "usable": "usable_incident"},
       "verified_against_export": true
     },
@@ -18,7 +18,7 @@
       "channel_field": "utm_source",
       "stage_field": "event",
       "segment_fit_field": null,
-      "stage_values": {"viewed_experiment": "exposed", "cta_click": "responded", "signup": "responded",
+      "stage_values": {"viewed_experiment": "exposed", "cta_click": "clicked", "signup": "responded",
                        "qualified": "eligible", "booking_confirmed": "booked"},
       "verified_against_export": false
     },
@@ -28,7 +28,7 @@
       "channel_field": "properties.utm_source",
       "stage_field": "event",
       "segment_fit_field": null,
-      "stage_values": {"$pageview": "exposed", "cta_clicked": "responded", "signup_submitted": "responded",
+      "stage_values": {"$pageview": "exposed", "cta_clicked": "clicked", "signup_submitted": "responded",
                        "qualified": "eligible", "booking_confirmed": "booked"},
       "verified_against_export": false
     }

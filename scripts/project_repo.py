@@ -26,6 +26,9 @@ MAX_BYTES = 50 * 1024 * 1024
 SECRET_NAME = re.compile(r'\.secrets|\.env.*|id_(rsa|dsa|ecdsa|ed25519)|.*\.(pem|p12|pfx|ppk)|credentials\.json|\.netrc|\.git-credentials',
                          re.IGNORECASE | re.DOTALL)
 SKIP_DIRS = {'.git', 'node_modules', '.next', '.next-preview', '.tools'}
+# A JSON value that is exactly an email address: a raw signup export, not an address inside a sentence.
+EMAIL_VALUE = re.compile(rb'"\s*[^"\s@\\]+@[^"\s@\\]+\.[^"\s@\\]+\s*"')
+SHEETS = ('.csv', '.tsv', '.xls', '.xlsx')
 BEGIN, END = '# strategist:begin', '# strategist:end'
 STATIC_IGNORE = ['.env*', '.secrets', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'credentials.json', '.netrc', '.git-credentials',
                  '*.[pP][eE][mM]', '*.[pP]12', '*.[pP][fF][xX]', '*.[pP][pP][kK]',
@@ -262,9 +265,37 @@ def _escape(path: str) -> str:
     return re.sub(r'([\\*?\[\] !#])', r'\\\1', path)
 
 
+def _in_experiments(rel: str) -> bool:
+    """In an experiments folder of a case or of market research, where signup exports land."""
+    parts = Path(rel).parts[:-1]
+    return any(part == 'experiments' and ('market_research' in parts[:i] or (i > 1 and parts[i - 2] == 'cases'))
+               for i, part in enumerate(parts))
+
+
+def raw_exports(project: Path) -> list[str]:
+    """JSON files in experiment folders that list email addresses. They are never saved."""
+    found = []
+    for base, dirs, names in os.walk(project):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not _is_secret(d) and not (Path(base) / d).is_symlink()
+                         and not _has_git(Path(base) / d))
+        for name in sorted(names):
+            path = Path(base) / name
+            rel = path.relative_to(project).as_posix()
+            if not name.lower().endswith(('.json', '.jsonl', '.ndjson')) or not _in_experiments(rel) or path.is_symlink():
+                continue
+            try:
+                if path.stat().st_size <= MAX_BYTES and EMAIL_VALUE.search(path.read_bytes()):
+                    found.append(rel)
+            except OSError:
+                continue  # an unreadable file is refused when it is staged
+    return found
+
+
 def _refresh_links(project: Path) -> None:
     repos = nested_repos(project)
-    block = '\n'.join([BEGIN, *STATIC_IGNORE, *(f'/{_escape(r)}/' for r in repos), END]) + '\n'
+    exports = raw_exports(project)
+    block = '\n'.join([BEGIN, *STATIC_IGNORE, *(f'/{_escape(r)}/' for r in repos),
+                       *(f'/{_escape(e)}' for e in exports if '\n' not in e), END]) + '\n'
     gi = project / '.gitignore'
     old = _read(gi) if gi.exists() else ''
     if BEGIN in old and END in old:
@@ -279,6 +310,7 @@ def _refresh_links(project: Path) -> None:
     # Ignore rules do not apply to tracked files: drop anything already tracked.
     for rel in repos:
         _run(project, 'rm', '-r', '-f', '--cached', '-q', '--ignore-unmatch', '--', rel)
+    _unstage(project, _tracked_exports(project, exports))
 
 
 def _staged(project: Path) -> list[str]:
@@ -291,6 +323,19 @@ def _drop_gitlinks(project: Path) -> None:
             _run(project, 'rm', '--cached', '-q', '-f', '--', line.split('\t', 1)[1])
 
 
+def _tracked_exports(project: Path, exports: list[str]) -> list[str]:
+    return [n for n in _names(project, 'ls-files', '-z') if n in exports or _is_sheet_export(n)]
+
+
+def _is_sheet_export(name: str) -> bool:
+    return name.lower().endswith(SHEETS) and _in_experiments(name)
+
+
+def _unstage(project: Path, names: list[str]) -> None:
+    for name in names:
+        _run(project, 'rm', '--cached', '-q', '-f', '--', name)
+
+
 def _is_secret_path(name: str) -> bool:
     return any(_is_secret(part) for part in Path(name).parts)
 
@@ -298,8 +343,7 @@ def _is_secret_path(name: str) -> bool:
 def _unstage_secrets(project: Path) -> None:
     """Ignore rules can be overridden; the whole index must never hold a secret."""
     names = [n for n in _names(project, 'ls-files', '-z') if _is_secret_path(n)]
-    for name in names:
-        _run(project, 'rm', '--cached', '-q', '-f', '--', name)
+    _unstage(project, names)
     left = [n for n in _names(project, 'ls-files', '-z') if _is_secret_path(n)]
     if left:
         raise ValueError('refusing to commit secret files: ' + ', '.join(map(printable, left)))
@@ -342,6 +386,7 @@ def _save(project: Path, message: str) -> str | None:
     _refresh_links(project)
     _run(project, 'add', '-A')
     _unstage_secrets(project)
+    _unstage(project, _tracked_exports(project, raw_exports(project)))  # a nested ignore file can override the rules
     _drop_gitlinks(project)
     bad = []
     for name in _staged(project):
@@ -489,12 +534,13 @@ def autopush(project: Path) -> bool:
 
 
 def secrets_in_history(project: Path) -> list[str]:
-    """Secret-named paths in any commit reachable from HEAD (names only).
+    """Secret-named paths and signup exports in any commit reachable from HEAD (names only).
 
     Local tracking refs say nothing about what a remote holds, so nothing is excluded.
     """
     names = _names(Path(project), '-c', 'log.showRoot=true', 'log', '--diff-merges=separate', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
-    return sorted({n for n in names if _is_secret_path(n)})
+    exports = raw_exports(Path(project))
+    return sorted({n for n in names if _is_secret_path(n) or _is_sheet_export(n) or n in exports})
 
 
 PUSH_REASONS = [
@@ -531,7 +577,7 @@ def push(project: Path, timeout: float = 10) -> str:
     try:
         leaked = secrets_in_history(project)
         if leaked:
-            return 'failed: history contains secret files (' + ', '.join(map(printable, leaked[:5])) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
+            return 'failed: history contains secret files or signup exports (' + ', '.join(map(printable, leaked[:5])) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
     except RuntimeError as exc:
         return 'failed: timed out' if 'timed out' in str(exc) else 'failed: could not run git'

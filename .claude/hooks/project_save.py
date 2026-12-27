@@ -45,6 +45,9 @@ def run(projects: Path, start: float) -> list[str]:
             secrets = project_repo.exposed_secrets(path)
             if secrets:
                 lines.append(f"{slug}: secret files left uncommitted (your ignore rules do not cover them): {', '.join(map(project_repo.printable, secrets[:5]))}")
+            exports = project_repo.raw_exports(path)
+            if exports:
+                lines.append(f"{slug}: files with email addresses left unsaved; move them outside projects/: {', '.join(map(project_repo.printable, exports[:5]))}")
         except ValueError as exc:
             lines.append(f"{slug}: NOT saved. {project_repo.redact(str(exc))}")
         except Exception as exc:  # noqa: BLE001 - a hook must never raise
