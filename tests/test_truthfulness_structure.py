@@ -95,8 +95,9 @@ def test_protocol_covers_the_slips_of_the_first_live_run():
     """WF-050: a claim called settled and then not validated, a repeated heading and assignment, a plan after the assignment."""
     protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
     for phrase in ('Never call settled what you would not call validated', 'Use that heading once per conversation',
-                   'Give it in full once; later replies only say it still stands', 'no step list', 'Only a source line may follow',
-                   'While pain, demand or the message is unproven, the action is a smoke test'):
+                   'Give it in full once; later replies only say it still stands', 'never as a step list; after it, only a source line',
+                   'While pain, demand or the message is unproven, the action is both a smoke test and interviews with its responders',
+                   '<number and observable result>', 'Say of a source only what its text says'):
         assert phrase in protocol, phrase
 
 
