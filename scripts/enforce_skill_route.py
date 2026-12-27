@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import hashlib
 import sys
+from datetime import date
 from pathlib import Path
 
 try:
@@ -153,6 +154,8 @@ def check_dispatch(event: dict) -> dict:
         checkpoint['compact_summary'] = ''
         write_state(checkpoint_path, checkpoint)
     context = 'Route checked against current policy: ' + json.dumps(packet, sort_keys=True)
+    extra = sparring_text(packet, case_id)
+    context += '\n' + extra if extra else ''
     if expansion:
         return {'additionalContext': context}
     output = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': context}}
@@ -160,6 +163,25 @@ def check_dispatch(event: dict) -> dict:
     output['hookSpecificOutput']['updatedInput'] = {**tool_input, 'args': task}
     # No permissionDecision=allow: normal permission checks still run.
     return output
+
+
+def sparring_text(packet: dict, case_id: str, today: date | None = None) -> str:
+    """One line of sparring status for the case in use; '' without a case. Never raises."""
+    context = packet.get('case_context')
+    if not case_id or not isinstance(context, dict):
+        return ''
+    head = f'Sparring for case {case_id}: '
+    try:
+        from scripts import sparring
+        log = sparring.read_log(context['project_root'], case_id)
+        today = today or date.today()
+        rounds = sum(r['status'] != 'closed' for r in log['rounds'])
+        due = sum(c['status'] == 'open' and date.fromisoformat(c['due']) <= today for c in log['commitments'])
+    except Exception:
+        return head + 'the sparring log is unreadable, so counts are unknown. Tell the founder; dispatch continues.'
+    return (head + f'{rounds} open round{"" if rounds == 1 else "s"}, {due} due commitment{"" if due == 1 else "s"}. '
+            'Search the web before asking or judging, and save the output under market_research/. '
+            'Record predictions and arguments with scripts/sparring.py; reveal needs those saved files.')
 
 
 def cwd_workspace(event: dict) -> str:
