@@ -5,7 +5,7 @@ Default validation path for a founder without a customer panel: expose a specifi
 ## Sequence
 
 1. Reviewed web evidence names the segment, trigger and pain in customer language (evidence-scout); earlier interviews are optional.
-2. Message/offer smoke test: one page, one segment, one conversion action. Start with a small learning test (`--purpose learning`, one variant); a decision test uses two or three variants that differ in pain frame, not wording. An approved card opens its page (`validation-page` with `--case`) before the case is selected.
+2. Message/offer smoke test: one page, one segment, one conversion action. Start with a small learning test (`--purpose learning`, one variant); a decision test uses two or three variants that differ in pain frame, not wording. An approved card opens its page (`validation-page` with `--case`) before the case is selected, while its budget approval file stays unchanged.
 3. Escalate commitment only after the page converts: priced fake door, deposit, pre-order, booked qualified call, or concierge sale.
 4. Recruit interviewees from responders (screener → booked → attended → usable incident). Also invite people who registered but did not book. Feed results to evidence-scout interview-kit mode (route `interview-bridge`) and back into the risk ranking.
 

@@ -195,6 +195,84 @@ def test_request_that_also_names_a_full_website_stays_blocked_with_a_working_com
 
 # ---- budget approval file ----
 
+def approval_file(root, name=NEW_NAME):
+    return root / f'cases/a/market_research/smoke/{name}'
+
+
+def set_status(path, status, **extra):
+    path.write_text(json.dumps({**json.loads(path.read_text()), 'status': status, **extra}))
+
+
+def refused(reason):
+    """The page is blocked by the present check, names ``reason`` and offers a command that runs."""
+    message = blocked()
+    assert 'case is not selected' in message and reason in message
+    assert follow_route(message, 'smoke-test-design')['route_id'] == 'smoke-test-design'
+
+
+@pytest.mark.parametrize('founder_approved,reason', [(False, 'is not approved'), (True, 'changed after')])
+def test_status_edited_by_hand_does_not_open_the_page(business, founder_approved, reason):
+    ref = budget_ref(business)
+    set_status(approval_file(business), 'pending')
+    c.experiment_plan(business, 'a', draft(library_id='message-smoke-test', authorization_refs=[ref]), 'plan-1', 'plan')
+    if founder_approved:  # but experiment-approve never ran
+        set_status(approval_file(business), 'approved')
+    edit_card(business, lambda card: card.update(status='approved'))
+    refused(reason)
+
+
+def test_library_id_edited_by_hand_does_not_open_the_page(business):
+    c.experiment_plan(business, 'a', draft(library_id='unit-economics-run'), 'plan-1', 'plan')
+    approve(business)
+    edit_card(business, lambda card: card.update(library_id='message-smoke-test'))
+    refused('names no budget approval')
+
+
+@pytest.mark.parametrize('running', [False, True])
+@pytest.mark.parametrize('break_it,reason', [
+    (lambda path: path.unlink(), 'is missing'),
+    (lambda path: set_status(path, 'approved', requested_amount=5000), 'changed after'),
+    (lambda path: set_status(path, 'pending'), 'is not approved'),
+    (lambda path: path.write_text('{'), 'is not approved'),
+    (lambda path: path.write_text('[]'), 'is not approved'),
+], ids=['deleted', 'amount raised', 'back to pending', 'unreadable', 'not an object'])
+def test_page_closes_when_the_approval_no_longer_holds(business, break_it, reason, running):
+    plan(business)
+    approve(business)
+    if running:
+        c.experiment_transition(business, 'a', 'E-one', 'start', 'start-1', 'start')
+    assert page()['experiment_card'] == 'E-one'
+    break_it(approval_file(business))
+    refused(reason)
+
+
+@pytest.mark.parametrize('change,reason', [
+    (lambda card: card['authorization_refs'][0].pop('digest'), 'has no digest'),
+    (lambda card: card.update(authorization_refs=[]), 'names no budget approval'),
+    (lambda card: card.update(authorization_refs=['x']), 'is missing'),
+    (lambda card: card['authorization_refs'][0].update(path='../outside.json'), 'is missing'),
+    (lambda card: card['authorization_refs'].append({'path': 'cases/a/none.json', 'digest': 'a' * 64}), 'is missing'),
+], ids=['no digest', 'no reference', 'malformed', 'outside the project', 'second one missing'])
+def test_broken_approval_reference_does_not_open_the_page(business, change, reason):
+    plan(business)
+    approve(business)
+    edit_card(business, change)
+    refused(reason)
+
+
+def test_planned_replacement_is_offered_and_opens_after_a_broken_approval(business):
+    plan(business)
+    approve(business)
+    set_status(approval_file(business), 'approved', requested_amount=5000)
+    ref = {'path': 'cases/a/market_research/smoke/budget.approval.json', 'digest': 'a' * 64}
+    c.experiment_plan(business, 'a', draft(exp_id='E-two', library_id='message-smoke-test', authorization_refs=[ref]),
+                      'plan-2', 'new budget')
+    message = blocked()
+    assert 'changed after' in message and '--experiment E-two ' in message
+    c.experiment_transition(business, 'a', 'E-two', 'approve', 'approve-2', 'approve')
+    assert page()['experiment_card'] == 'E-two'  # the broken E-one is skipped
+
+
 def test_old_approval_name_keeps_working(business):
     plan(business, name=OLD_NAME)
     assert approve(business)['authorization_refs'][0]['path'].endswith('/' + OLD_NAME)
