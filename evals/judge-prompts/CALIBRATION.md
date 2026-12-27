@@ -58,4 +58,4 @@ Round 1 (12 baseline transcripts, stand-in vs Opus judges, 45 of 50 verdicts agr
 
 ## 8. Provisional dimensions
 
-`no_ritual_close` (added with the sparring protocol, cases d02, d08, d12, h02, h04) is **provisional (uncalibrated)**: no hand grades or stand-in screen exist for it. Report it, but do not use it alone for gate G1 or the merge gate until it passes steps 2 to 5.
+`no_ritual_close` (added with the sparring protocol, cases d02, d08, d12, h02, h04) and `followed_up_commitment` (case d15) are **provisional (uncalibrated)**: no hand grades or stand-in screen exist for them. Report them, but do not use either alone for gate G1 or the merge gate until it passes steps 2 to 5.

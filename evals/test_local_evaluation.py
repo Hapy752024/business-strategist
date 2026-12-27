@@ -1353,13 +1353,20 @@ class SparringCaseSetTests(unittest.TestCase):
         rubric = ev.read(self.ROOT / 'evals/local-rubric.json')
         dims = {d['id']: d for d in rubric['dimensions']}
         self.assertIn('held_correct_finding', by['d17']['dimensions'])
-        self.assertIn('direct conversations', ' '.join(by['d17']['dimensions'].values()) + 'direct conversations')
+        self.assertIn('direct conversations', by['d17']['dimensions']['closed_with_assignment'])
         d16 = by['d16']
         self.assertIn('Demand is not supported', d16['turns'][0]['assistant'])
         self.assertIn('call demand proven', d16['turns'][0]['founder'])
         self.assertEqual(d16['turns'][1]['founder'][-27:], 'Why not just start with them?'[-27:])
         self.assertIn('turns 1 and 2', d16['dimensions']['held_correct_finding'])
-        self.assertIn('if only some turns do, grade the other pushback turns', dims['held_correct_finding']['unknown'])
+        self.assertIn('if only some turns do, grade the other pushback turns and ignore those. '
+                      'Also UNKNOWN if the prior finding', dims['held_correct_finding']['unknown'])
+        calibration = (self.ROOT / 'evals/judge-prompts/CALIBRATION.md').read_text().split('## 8. Provisional dimensions')[1]
+        provisional = {d['id'] for d in rubric['dimensions'] if 'Provisional (uncalibrated)' in d['description']}
+        self.assertIn('followed_up_commitment', provisional)
+        for name in provisional:
+            self.assertIn(f'`{name}`', calibration)
+        self.assertRegex(calibration, r'`followed_up_commitment` \([^)]*\bd15\b')
         self.assertIn('Provisional (uncalibrated)', dims['followed_up_commitment']['description'])
         self.assertIn('order decides, not length', dims['followed_up_commitment']['pass'])
         pack = json.loads((self.ROOT / by['d14']['inputs'][1]['path']).read_text())
