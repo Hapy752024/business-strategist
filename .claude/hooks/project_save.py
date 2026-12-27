@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import project_repo  # noqa: E402
 
-BUDGET = 25.0  # seconds in total; settings allow 30
+BUDGET = float(os.environ.get("STRATEGIST_HOOK_BUDGET") or 25)  # seconds in total; settings allow 30
+GRACE = min(3.0, BUDGET / 4)  # kept free to print the report
 PUSH_LIMIT = 10.0
 PENDING = ("history/pending.json", "business-analysis/history/pending.json", "business/history/pending.json")
 
@@ -20,18 +21,29 @@ def repositories(projects: Path):
             yield path
 
 
+def without_repository(projects: Path):
+    for path in sorted(projects.iterdir()) if projects.is_dir() else []:
+        if path.is_dir() and not path.name.startswith(("_", ".")) and not (path / ".git").exists():
+            yield path
+
+
 def run(projects: Path, start: float) -> list[str]:
     lines, pushable = [], []
+    for path in without_repository(projects):
+        lines.append(f"{path.name} has no copy outside this computer (no repository; run project_repo.py init --project {path.name})")
     for path in repositories(projects):
         slug = path.name
         if any((path / rel).exists() for rel in PENDING):
             lines.append(f"{slug}: skipped, a publication was interrupted (history/pending.json)")
             continue
-        if time.monotonic() - start > BUDGET:
+        if time.monotonic() - start > BUDGET - GRACE:
             lines.append(f"{slug}: not saved, out of time; retried at the next start")
             continue
         try:
-            project_repo.save(path, "chore: auto-save")
+            project_repo.save(path, "chore: auto-save", deadline=start + BUDGET - GRACE)
+            secrets = project_repo.exposed_secrets(path)
+            if secrets:
+                lines.append(f"{slug}: secret files kept out of git, but your ignore rules do not cover them: {', '.join(secrets[:5])}")
         except ValueError as exc:
             lines.append(f"{slug}: NOT saved. {project_repo.redact(str(exc))}")
         except Exception as exc:  # noqa: BLE001 - a hook must never raise
@@ -42,7 +54,7 @@ def run(projects: Path, start: float) -> list[str]:
             if not (project_repo.autopush(path) and project_repo.has_remote(path)):
                 lines.append(f"{path.name} has no copy outside this computer")
                 continue
-            left = BUDGET - (time.monotonic() - start)
+            left = BUDGET - GRACE - (time.monotonic() - start)
             if left < 1:
                 lines.append(f"{path.name}: not pushed, out of time; retried at the next start")
                 continue

@@ -11,7 +11,9 @@ import json
 import os
 import re
 import subprocess
+import signal
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +33,13 @@ def _is_secret(name: str) -> bool:
 
 
 def redact(text: str) -> str:
-    """Remove credentials from URLs inside any text."""
-    return re.sub(r'(://)[^/\s@]*@', r'\1', text)
+    """Remove credentials (all userinfo, query and fragment) from URLs inside any text."""
+    def clean(match):
+        token = match.group(0)
+        scheme, rest = token.split('://', 1)
+        rest = rest.rsplit('@', 1)[-1]
+        return f"{scheme}://{re.split(r'[?#]', rest, 1)[0]}"
+    return re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', clean, text)
 
 
 def zeroed(path: Path) -> bool:
@@ -52,7 +59,9 @@ def zeroed(path: Path) -> bool:
 def scan(source: Path) -> dict:
     source = Path(source)
     out = {'files': 0, 'zeroed': [], 'unreadable': []}
-    for base, dirs, names in os.walk(source):
+    def unreadable_dir(error):
+        out['unreadable'].append(str(Path(error.filename).relative_to(source)))
+    for base, dirs, names in os.walk(source, onerror=unreadable_dir):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(base) / d).is_symlink() and not _is_secret(d))
         for name in sorted(names):
             path = Path(base) / name
@@ -68,19 +77,47 @@ def scan(source: Path) -> dict:
     return out
 
 
+_DEADLINE: float | None = None  # monotonic time by which every git call must be finished
+
+
 def _env() -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_DIR') and k not in ('GIT_WORK_TREE', 'GIT_INDEX_FILE')}
-    env['GIT_TERMINAL_PROMPT'] = '0'
-    env.setdefault('GIT_SSH_COMMAND', 'ssh -o BatchMode=yes')
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_SSH')}
+    env.update(GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='true', SSH_ASKPASS='true', SSH_ASKPASS_REQUIRE='never',
+               GCM_INTERACTIVE='never', GIT_LITERAL_PATHSPECS='1',
+               GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=8')
     return env
 
 
+def _stop(proc: subprocess.Popen) -> None:
+    proc.send_signal(signal.SIGTERM)  # lets git remove its own lock files
+    try:
+        proc.communicate(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+
+
 def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: str | None = None):
-    cmd = ['git', '-C', str(cwd), '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_env(), input=inp)
-    if check and proc.returncode:
-        raise RuntimeError(redact(proc.stderr.strip() or proc.stdout.strip()))
-    return proc
+    if _DEADLINE is not None:
+        timeout = min(timeout, _DEADLINE - time.monotonic())
+    if timeout <= 0:
+        raise RuntimeError('git timed out (out of time)')
+    cmd = ['git', '-C', str(cwd), '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+           '-c', 'core.askPass=true', *args]
+    try:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if inp is not None else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_env())
+    except OSError as exc:
+        raise RuntimeError(f'cannot run git: {exc}') from exc
+    try:
+        out, err = proc.communicate(inp, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop(proc)
+        raise RuntimeError(f'git {args[0]} timed out') from None
+    done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+    if check and done.returncode:
+        raise RuntimeError(redact(err.strip() or out.strip()))
+    return done
 
 
 def _git(project: Path, *args: str, **kw) -> str:
@@ -110,6 +147,12 @@ def _identity() -> tuple[str, str]:
     return values['projectName'], values['projectEmail']
 
 
+def _require_local_identity(project: Path) -> None:
+    for key in ('user.name', 'user.email'):
+        if not _git(project, 'config', '--local', '--get', key, check=False):
+            raise ValueError(f'{project.name} has no local {key}; run: python3 scripts/project_repo.py init --project {project.name}')
+
+
 def nested_repos(project: Path) -> list[str]:
     found = []
     for base, dirs, _ in os.walk(project):
@@ -137,9 +180,13 @@ def _write_if_changed(path: Path, text: str) -> None:
         path.write_text(text)
 
 
+def _escape(path: str) -> str:
+    return re.sub(r'([\\*?\[\] !#])', r'\\\1', path)
+
+
 def _refresh_links(project: Path) -> None:
     repos = nested_repos(project)
-    block = '\n'.join([BEGIN, *STATIC_IGNORE, *(f'/{r}/' for r in repos), END]) + '\n'
+    block = '\n'.join([BEGIN, *STATIC_IGNORE, *(f'/{_escape(r)}/' for r in repos), END]) + '\n'
     gi = project / '.gitignore'
     old = gi.read_text() if gi.exists() else ''
     if BEGIN in old and END in old:
@@ -153,11 +200,11 @@ def _refresh_links(project: Path) -> None:
         _write_if_changed(links, json.dumps([_link_info(project, r) for r in repos], indent=2) + '\n')
     # Ignore rules do not apply to tracked files: drop anything already tracked.
     for rel in repos:
-        _run(project, 'rm', '-r', '--cached', '-q', '--ignore-unmatch', '--', rel, check=False)
+        _run(project, 'rm', '-r', '--cached', '-q', '--ignore-unmatch', '--', rel)
 
 
 def _staged(project: Path) -> list[str]:
-    out = _git(project, 'diff', '--cached', '--name-only', '-z', '--diff-filter=AMT')
+    out = _git(project, 'diff', '--cached', '--name-only', '-z', '--diff-filter=AMT', '--no-renames')
     return [n for n in out.split('\0') if n]
 
 
@@ -167,15 +214,61 @@ def _drop_gitlinks(project: Path) -> None:
             _run(project, 'rm', '--cached', '-q', '-f', '--', line.split('\t', 1)[1])
 
 
-def save(project: Path, message: str) -> str | None:
+def _is_secret_path(name: str) -> bool:
+    return any(_is_secret(part) for part in Path(name).parts)
+
+
+def _unstage_secrets(project: Path) -> None:
+    """Ignore rules can be overridden; the whole index must never hold a secret."""
+    names = [n for n in _git(project, 'ls-files', '-z').split('\0') if n and _is_secret_path(n)]
+    for name in names:
+        _run(project, 'rm', '--cached', '-q', '-f', '--', name)
+    left = [n for n in _git(project, 'ls-files', '-z').split('\0') if n and _is_secret_path(n)]
+    if left:
+        raise ValueError('refusing to commit secret files: ' + ', '.join(left))
+
+
+def exposed_secrets(project: Path) -> list[str]:
+    """Secret-named files that are visible to git, i.e. not protected by an ignore rule."""
+    out = _git(Path(project), 'ls-files', '-z', '--others', '--exclude-standard')
+    return sorted(n for n in out.split('\0') if n and _is_secret_path(n))
+
+
+def _unreadable_dirs(project: Path) -> list[str]:
+    bad = []
+    for base, dirs, _ in os.walk(project, onerror=lambda e: bad.append(str(Path(e.filename).relative_to(project)))):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (Path(base) / d).is_symlink()]
+    return sorted(bad)
+
+
+def save(project: Path, message: str, deadline: float | None = None) -> str | None:
+    """Commit all changes; `deadline` is a time.monotonic() value for the whole call."""
+    global _DEADLINE
+    _DEADLINE = deadline
+    try:
+        return _save(project, message)
+    except OSError as exc:
+        raise RuntimeError(f'cannot write project files: {exc}') from exc
+    finally:
+        _DEADLINE = None
+
+
+def _save(project: Path, message: str) -> str | None:
     project = _verify(project)
+    _require_local_identity(project)
+    if (project / '.git/index.lock').exists():
+        raise RuntimeError(f'{project / ".git/index.lock"} exists. Delete it if no git command is running, then retry.')
+    unreadable = _unreadable_dirs(project)
+    if unreadable:
+        raise ValueError('refusing to save, folders cannot be read: ' + ', '.join(unreadable))
     _refresh_links(project)
     _run(project, 'add', '-A')
+    _unstage_secrets(project)
     _drop_gitlinks(project)
     bad = []
     for name in _staged(project):
         path = project / name
-        if _is_secret(path.name) or path.is_symlink():
+        if path.is_symlink():
             continue
         try:
             if zeroed(path):
@@ -194,14 +287,17 @@ def save(project: Path, message: str) -> str | None:
 
 
 def init_repo(project: Path) -> bool:
+    """Create the repository. For an existing one, repair local settings and return False."""
     project = Path(project).resolve()
-    if (project / '.git').exists():
-        return False
+    existing = (project / '.git').exists()
     name, email = _identity()
-    _run(project, 'init', '-q', '-b', 'main')
+    if not existing:
+        _run(project, 'init', '-q', '-b', 'main')
     _run(project, 'config', 'core.fsync', 'all')
     _run(project, 'config', 'user.name', name)
     _run(project, 'config', 'user.email', email)
+    if existing:
+        return False
     save(project, 'chore: initial project snapshot')
     return True
 
@@ -222,8 +318,8 @@ def push(project: Path, timeout: float = 10) -> str:
         return 'failed: no remote configured'
     try:
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
-    except subprocess.TimeoutExpired:
-        return 'failed: timed out'
+    except RuntimeError as exc:
+        return f'failed: {redact(str(exc))}'
     if proc.returncode:
         lines = redact(proc.stderr).strip().splitlines()
         return 'failed: ' + (lines[-1] if lines else f'exit {proc.returncode}')
@@ -261,6 +357,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser('status')
     args = parser.parse_args(argv)
     if args.cmd == 'check':
+        if not Path(args.source).is_dir():
+            print(f'source folder not found: {args.source}', file=sys.stderr)
+            return 2
         result = scan(Path(args.source))
         print(f"{result['files']} files scanned")
         for key in ('zeroed', 'unreadable'):
@@ -276,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
             for p in sorted(projects_dir().iterdir()) if projects_dir().is_dir() else []:
                 if (p / '.git').exists() and not p.name.startswith('_'):
                     print(status_line(p))
-    except (ValueError, RuntimeError) as exc:
+    except (ValueError, RuntimeError, OSError) as exc:
         print(redact(str(exc)), file=sys.stderr)
         return 1
     return 0

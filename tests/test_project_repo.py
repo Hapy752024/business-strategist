@@ -276,3 +276,202 @@ def test_init_project_warns_without_identity_and_keeps_stdout_json(tmp_path, mon
     json.loads(out.out)
     assert 'strategist.projectEmail' in out.err
     assert not (tmp_path / 'projects/demo/.git').exists()
+
+
+# ---- review round 1 -------------------------------------------------------
+import shutil  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+from http.server import BaseHTTPRequestHandler, HTTPServer  # noqa: E402
+
+import project_repo  # noqa: E402
+
+
+def slow_git_shim(tmp_path, monkeypatch, slow_on='add'):
+    """A git on PATH that hangs on one subcommand, to prove deadlines are enforced."""
+    real = shutil.which('git')
+    shim = tmp_path / 'shim'
+    shim.mkdir(exist_ok=True)
+    (shim / 'git').write_text(f'#!/bin/bash\ncase " $* " in *" {slow_on} "*) exec sleep 30;; esac\nexec {real} "$@"\n')
+    (shim / 'git').chmod(0o755)
+    monkeypatch.setenv('PATH', f'{shim}:{os.environ["PATH"]}')
+
+
+def tracked(p):
+    return git(p, 'ls-files').splitlines()
+
+
+def test_nested_gitignore_cannot_reinclude_secrets(repo):
+    (repo / 'app/.secrets').mkdir(parents=True)
+    (repo / 'app/.gitignore').write_text('!.env.production\n!.secrets\n')
+    (repo / 'app/.env.production').write_text('K=1')
+    (repo / 'app/.secrets/k').write_text('k')
+    (repo / 'app/ok.md').write_text('ok')
+    save(repo, 'x')
+    files = tracked(repo)
+    assert 'app/ok.md' in files
+    assert not [f for f in files if '.env' in f or '.secrets' in f]
+
+
+def test_root_override_and_already_staged_secrets_are_unstaged(repo):
+    with (repo / '.gitignore').open('a') as f:
+        f.write('!.env*\n')
+    (repo / '.env.local').write_text('K=1')
+    git(repo, 'add', '-f', '.env.local')
+    (repo / 'b.md').write_text('b')
+    save(repo, 'x')
+    assert tracked(repo) == ['.gitignore', 'a.md', 'b.md'] or '.env.local' not in tracked(repo)
+    assert '.env.local' not in git(repo, 'ls-tree', '-r', '--name-only', 'HEAD')
+    assert '.env.local' in project_repo.exposed_secrets(repo)
+    assert '.env.local' in session_start_text(repo)
+
+
+def test_slow_git_is_stopped_at_the_hook_budget_and_session_still_reports(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    init_repo(p)
+    (p / 'new.md').write_text('n')
+    slow_git_shim(tmp_path, monkeypatch)
+    monkeypatch.setenv('STRATEGIST_HOOK_BUDGET', '3')
+    started = time.monotonic()
+    text = session_start_text(p)
+    assert time.monotonic() - started < 12
+    assert 'demo' in text and ('timed out' in text or 'out of time' in text)
+
+
+def test_stale_index_lock_is_named_not_deleted(repo):
+    lock = repo / '.git/index.lock'
+    lock.write_text('')
+    (repo / 'new.md').write_text('n')
+    with pytest.raises(RuntimeError, match='index.lock'):
+        save(repo, 'x')
+    assert lock.exists()
+
+
+def test_renamed_and_grown_file_is_size_checked(repo):
+    with (repo / 'log.txt').open('wb') as f:
+        f.write(b'a\n' * (45 * 1024 * 1024 // 2))
+    save(repo, 'big but allowed')
+    (repo / 'log.txt').rename(repo / 'log2.txt')
+    with (repo / 'log2.txt').open('ab') as f:
+        f.write(b'a\n' * (8 * 1024 * 1024 // 2))
+    with pytest.raises(ValueError, match='log2.txt'):
+        save(repo, 'x')
+
+
+def test_timeout_and_missing_git_become_runtime_errors(repo, tmp_path, monkeypatch):
+    slow_git_shim(tmp_path, monkeypatch, slow_on='status')
+    with pytest.raises(RuntimeError, match='timed out'):
+        project_repo._run(repo, 'status', timeout=0.5)
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    monkeypatch.setenv('PATH', str(empty))
+    with pytest.raises(RuntimeError):
+        project_repo._run(repo, 'status')
+
+
+def test_init_project_survives_missing_git(tmp_path, monkeypatch, capsys):
+    module = load_init_project()
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    monkeypatch.setenv('PATH', str(empty))
+    out = run_init(monkeypatch, capsys, module, tmp_path / 'projects/demo')
+    json.loads(out.out)
+    assert 'warning' in out.err
+
+
+def test_hook_lists_projects_without_repository(tmp_path):
+    p = project(tmp_path, 'norepo')
+    (p.parent / '_infra').mkdir()
+    (p.parent / '.hidden').mkdir()
+    text = session_start_text(p)
+    assert 'norepo has no copy outside this computer (no repository; run project_repo.py init --project norepo)' in text
+    assert '_infra' not in text and '.hidden' not in text
+    assert not (p / '.git').exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root ignores permissions')
+def test_unreadable_folder_is_reported_and_blocks_save(repo):
+    locked = repo / 'locked'
+    locked.mkdir()
+    (locked / 'z.json').write_bytes(b'\0' * 9)
+    locked.chmod(0)
+    try:
+        assert scan(repo)['unreadable'] == ['locked']
+        with pytest.raises(ValueError, match='locked'):
+            save(repo, 'x')
+    finally:
+        locked.chmod(0o755)
+
+
+def test_check_fails_for_missing_source(tmp_path):
+    cmd = [sys.executable, str(ROOT / 'scripts/project_repo.py'), 'check', '--source', str(tmp_path / 'nope')]
+    assert subprocess.run(cmd, capture_output=True, text=True).returncode != 0
+
+
+def test_git_environment_cannot_prompt(monkeypatch):
+    monkeypatch.setenv('GIT_SSH_COMMAND', 'ssh -o BatchMode=no')
+    monkeypatch.setenv('GIT_ASKPASS', '/tmp/x-asker')
+    env = project_repo._env()
+    assert env['GIT_ASKPASS'] != '/tmp/x-asker' and env['SSH_ASKPASS'] == env['GIT_ASKPASS']
+    assert 'BatchMode=yes' in env['GIT_SSH_COMMAND'] and 'BatchMode=no' not in env['GIT_SSH_COMMAND']
+    assert env['GCM_INTERACTIVE'] == 'never'
+
+
+def test_push_never_runs_askpass_when_server_asks_for_login(repo, tmp_path, monkeypatch):
+    class Deny(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header('WWW-Authenticate', 'Basic realm="x"')
+            self.end_headers()
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+    server = HTTPServer(('127.0.0.1', 0), Deny)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    marker = tmp_path / 'asked'
+    asker = tmp_path / 'asker.sh'
+    asker.write_text(f'#!/bin/sh\ntouch {marker}\necho x\n')
+    asker.chmod(0o755)
+    monkeypatch.setenv('GIT_ASKPASS', str(asker))
+    git(repo, 'remote', 'add', 'origin', f'http://127.0.0.1:{server.server_port}/r.git')
+    git(repo, 'config', 'strategist.autopush', 'true')
+    try:
+        assert push(repo, timeout=8).startswith('failed')
+    finally:
+        server.shutdown()
+    assert not marker.exists()
+
+
+def test_cloned_project_needs_identity_and_init_repairs_it(repo, tmp_path):
+    clone = tmp_path / 'clone'
+    git(tmp_path, 'clone', '-q', str(repo), str(clone))
+    (clone / 'n.md').write_text('n')
+    with pytest.raises(ValueError, match='init'):
+        save(clone, 'x')
+    assert init_repo(clone) is False
+    assert git(clone, 'config', 'core.fsync') == 'all'
+    assert save(clone, 'x')
+    assert git(clone, 'log', '-1', '--format=%ae') == 'test@example.invalid'
+
+
+@pytest.mark.parametrize('url, leaked', [
+    ('https://user:p@ss/w0rd@host.invalid/x.git', ['ss', 'w0rd', 'user']),
+    ('https://host.invalid/x.git?token=abc123', ['abc123']),
+    ('https://user:tok@host.invalid/x.git?a=1#frag', ['tok', 'a=1', 'frag', 'user']),
+    ("fatal: unable to access 'https://u:secretpw@host.invalid/x.git/': boom", ['secretpw']),
+])
+def test_redact_removes_userinfo_and_query(url, leaked):
+    out = project_repo.redact(url)
+    assert not [x for x in leaked if x in out], out
+    assert 'host.invalid' in out or 'w0rd' in url
+
+
+def test_nested_repo_with_glob_characters_and_no_commits(repo):
+    (repo / 'w[1]').mkdir()
+    git(repo / 'w[1]', 'init', '-q')
+    (repo / 'w[1]/f.txt').write_text('f')
+    (repo / 'ok.md').write_text('ok')
+    save(repo, 'x')
+    assert 'ok.md' in tracked(repo) and not [f for f in tracked(repo) if f.startswith('w')]

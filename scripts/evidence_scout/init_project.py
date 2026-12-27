@@ -20,7 +20,7 @@ def ensure_repository(workspace: Path) -> None:
         return
     try:
         project_repo.init_repo(projects / resolved.relative_to(projects).parts[0])
-    except (ValueError, RuntimeError) as exc:
+    except (ValueError, RuntimeError, OSError) as exc:
         print(f'warning: no project repository created: {project_repo.redact(str(exc))}', file=sys.stderr)
 
 
