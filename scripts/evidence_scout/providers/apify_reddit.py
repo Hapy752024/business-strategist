@@ -1,6 +1,6 @@
-"""Apify-backed Reddit fallback (third-party scraper of public pages).
+"""Apify-backed Reddit lane (third-party scraper of public pages).
 
-Fallback only: Reddit's public Data API closes in 2027. ToS risk sits with the
+Part of the default reddit route: Reddit's public Data API closes in 2027. ToS risk sits with the
 actor and availability can break without notice.
 """
 
@@ -62,6 +62,15 @@ def _default_builder() -> Callable[..., dict[str, Any]]:
     return normalize_record
 
 
+def _with_replies(comments: Any) -> list[dict]:
+    """Comments followed by their nested replies."""
+    out: list[dict] = []
+    for comment in comments if isinstance(comments, list) else []:
+        if isinstance(comment, dict):
+            out += [comment, *_with_replies(comment.get("replies"))]
+    return out
+
+
 def to_records(items: list[dict], query: str, retrieved_at: str,
                build: Callable[..., dict[str, Any]] | None = None,
                customer_segment: str = "", hypothesis: str = "") -> list[dict]:
@@ -93,9 +102,7 @@ def to_records(items: list[dict], query: str, retrieved_at: str,
         post["collection_method"] = "third_party_scrape"
         post["retrieval_backend"] = "apify_reddit"
         records.append(post)
-        for comment in item.get("comments") or []:
-            if not isinstance(comment, dict):
-                continue
+        for comment in _with_replies(item.get("comments")):
             comment_id = str(comment.get("parsedId") or comment.get("id") or "")
             body = str(comment.get("body") or "").strip()
             curl = comment.get("url") or ""

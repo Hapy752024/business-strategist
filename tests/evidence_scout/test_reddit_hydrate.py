@@ -71,8 +71,8 @@ class HydrateTests(unittest.TestCase):
             p.write_text('{"source_url": "https://www.reddit.com/r/example_sub/comments/syn009/t/"}\n{"link": "https://www.reddit.com/r/example_sub/"}\n')
             self.assertEqual([r["post_id"] for r in extract_thread_refs(p)], ["syn009"])
 
-    def test_reddit_hydrate_prefers_api_then_fallbacks(self) -> None:
-        # API serves syn001; fails for syn002 (apify serves it); apify fails for syn003 (scrapecreators serves it).
+    def test_reddit_hydrate_prefers_third_party_then_api(self) -> None:
+        # ScrapeCreators serves syn003 only; Apify serves syn002; the official API is left for syn001.
         def reddit_get(url, **kw):
             if "syn001" in url:
                 return {"ok": True, "status_code": 200, "body": reddit_listing("syn001")}
@@ -86,37 +86,61 @@ class HydrateTests(unittest.TestCase):
                      "parsedCommunityName": "example_sub", "username": "redacted_user", "upVotes": 1, "numberOfComments": 1, "createdAt": "2026-09-21T13:33:20.000Z"},
                     {"dataType": "comment", "parsedId": "ac1", "url": urls[0] + "ac1/", "body": "Synthetic apify comment.", "username": "redacted_user", "upVotes": 1}]}
             return {"ok": False, "status_code": 500, "body": None}
-        sc_get = mock.Mock(return_value={"ok": True, "status_code": 200, "body": load("scrapecreators_reddit_thread_sample.json")})
+        def sc_get(url, **kw):
+            if "syn003" in url:
+                return {"ok": True, "status_code": 200, "body": load("scrapecreators_reddit_thread_sample.json")}
+            return {"ok": False, "status_code": 500, "body": None}
+        sc_get = mock.Mock(side_effect=sc_get)
         records, summary, rget, apost, sget = run(token="tok", reddit_get=reddit_get, apify_token="a", apify_post=apify_post, sc_key="k", sc_get=sc_get)
         by_id = {row["post_id"]: row for row in summary["hydrate_ledger"]}
         self.assertEqual([by_id[i]["backend"] for i in ("syn001", "syn002", "syn003")], ["reddit", "apify_reddit", "scrapecreators_reddit"])
-        self.assertEqual(by_id["syn002"]["skipped"][0]["backend"], "reddit")
-        self.assertEqual([s["backend"] for s in by_id["syn003"]["skipped"]], ["reddit", "apify_reddit"])
-        self.assertEqual(by_id["syn001"]["skipped"], [])
+        self.assertEqual(by_id["syn002"]["skipped"][0]["backend"], "scrapecreators_reddit")
+        self.assertEqual([s["backend"] for s in by_id["syn001"]["skipped"]], ["scrapecreators_reddit", "apify_reddit"])
+        self.assertEqual(by_id["syn003"]["skipped"], [])
         self.assertEqual(summary["status"], "ok")
         backends = {r["retrieval_backend"] for r in records}
         self.assertEqual(backends, {"reddit", "apify_reddit", "scrapecreators_reddit"})
         for r in records:
             self.assertEqual([e.message for e in EVIDENCE_VALIDATOR.iter_errors(r)], [])
             self.assertEqual(r["sampling_metadata"]["conversation_backend"], r["retrieval_backend"])
-        self.assertEqual(sget.call_count, 1)
+        self.assertEqual(sget.call_count, 3)
 
     def test_skip_reasons_when_no_credentials(self) -> None:
         records, summary, *_ = run(make_args(reddit_hydrate_max=1))
         row = summary["hydrate_ledger"][0]
         self.assertIsNone(row["backend"])
         self.assertEqual([(s["backend"], s["reason"]) for s in row["skipped"]],
-                         [("reddit", "missing_credentials"), ("apify_reddit", "missing_credentials"),
-                          ("scrapecreators_reddit", "missing_credentials")])
+                         [("scrapecreators_reddit", "missing_credentials"), ("apify_reddit", "missing_credentials"),
+                          ("reddit", "missing_credentials")])
         self.assertEqual(records, [])
         self.assertEqual(summary["status"], "missing_credentials")
 
-    def test_apify_item_cap_skips_to_scrapecreators(self) -> None:
-        sc_get = mock.Mock(return_value={"ok": True, "status_code": 200, "body": load("scrapecreators_reddit_thread_sample.json")})
-        _, summary, _, apost, _ = run(make_args(reddit_hydrate_max=1, apify_item_cap=5), apify_token="a", sc_key="k", sc_get=sc_get)
+    def test_apify_direct_thread_shape_with_nested_replies(self) -> None:
+        def comment(cid, replies=()):
+            return {"dataType": "comment", "parsedId": cid, "url": f"https://www.reddit.com/r/example_sub/comments/syn001/t/{cid}/",
+                    "body": f"Synthetic comment {cid}.", "username": "redacted_user", "upVotes": 1, "replies": list(replies)}
+        body = [{"post": {"dataType": "post", "parsedId": "syn001", "url": "https://www.reddit.com/r/example_sub/comments/syn001/t/",
+                          "title": "T", "body": "B", "parsedCommunityName": "example_sub", "username": "redacted_user"},
+                 "comments": [comment("c1", [comment("c2")]), comment("c3")]}]
+        apost = mock.Mock(return_value={"ok": True, "status_code": 200, "body": body})
+        records, summary, *_ = run(make_args(reddit_hydrate_max=1), apify_token="a", apify_post=apost)
+        self.assertEqual(summary["hydrate_ledger"][0]["backend"], "apify_reddit")
+        self.assertEqual([r["source_record_id"] for r in records], ["syn001", "syn001/c1", "syn001/c2", "syn001/c3"])
+
+    def test_unrelated_apify_posts_are_not_taken_for_the_thread(self) -> None:
+        apost = mock.Mock(return_value={"ok": True, "status_code": 200, "body": [
+            {"dataType": "post", "parsedId": "other", "url": "https://www.reddit.com/r/cats/comments/other/t/", "title": "T",
+             "body": "B", "parsedCommunityName": "cats", "username": "redacted_user"}]})
+        records, summary, *_ = run(make_args(reddit_hydrate_max=1), apify_token="a", apify_post=apost)
+        self.assertEqual(records, [])
+        self.assertEqual(summary["hydrate_ledger"][0]["skipped"][1], {"backend": "apify_reddit", "reason": "empty_response"})
+
+    def test_apify_item_cap_skips_to_official_api(self) -> None:
+        rget = mock.Mock(return_value={"ok": True, "status_code": 200, "body": reddit_listing("syn001")})
+        _, summary, _, apost, _ = run(make_args(reddit_hydrate_max=1, apify_item_cap=5), token="tok", reddit_get=rget, apify_token="a")
         apost.assert_not_called()
         row = summary["hydrate_ledger"][0]
-        self.assertEqual(row["backend"], "scrapecreators_reddit")
+        self.assertEqual(row["backend"], "reddit")
         self.assertEqual(row["skipped"][1], {"backend": "apify_reddit", "reason": "request_budget_exhausted"})
 
     def test_apify_cap_counts_across_threads(self) -> None:
@@ -144,7 +168,7 @@ class HydrateTests(unittest.TestCase):
         with mock.patch.object(collect, "reddit_api_sunset_status", return_value=(True, None)):
             _, summary, _, _, _ = run(make_args(reddit_hydrate_max=1), token="tok", reddit_get=rget)
         rget.assert_not_called()
-        self.assertEqual(summary["hydrate_ledger"][0]["skipped"][0], {"backend": "reddit", "reason": "sunset"})
+        self.assertEqual(summary["hydrate_ledger"][0]["skipped"][2], {"backend": "reddit", "reason": "sunset"})
 
     def test_sunset_date_logic(self) -> None:
         from datetime import date
