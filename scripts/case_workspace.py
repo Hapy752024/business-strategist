@@ -1706,6 +1706,22 @@ def correct(root, case_ids, reason, decision_id, *, source_path=None):
             reason=reason, affected=sorted(targets))
 
 
+def _gate_note(args, shown):
+    """Check the sparring gate before select writes anything; return the sentence for the decision reason."""
+    from scripts import sparring  # sparring imports this module
+    where = f'--workspace {shown} --case {args.case}'
+    how = (f'Run `python3 scripts/sparring.py open {where} --kind gate --question "<question>" --position "<position>" '
+           f'--stop-condition "<stop condition>"` and argue it, or `python3 scripts/sparring.py decline-gate {where} '
+           f'--reason "<founder reason>"`, then repeat select with `--gate-round R-00N`.')
+    if not args.gate_round:
+        raise ValueError('Selecting a case needs an argued or declined gate round. ' + how)
+    try:
+        record = sparring.gate_ready(args.workspace, args.case, args.gate_round)
+    except (ValueError, KeyError) as exc:
+        raise ValueError(f'{exc}. ' + how) from exc
+    return (f'Argument declined in {record["id"]}.' if record.get('declined') else f'Argued in {record["id"]}.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['init', 'add', 'rename', 'select', 'clear', 'correct', 'recover', 'show', 'appraise', 'plan', 'insights', 'record-question', 'register-research', 'assumptions', 'experiment-plan', 'experiment-approve', 'experiment-start', 'experiment-close', 'prepare-appraisal', 'prepare-plan', 'case-plan', 'prepare-case-plan'])
@@ -1716,11 +1732,15 @@ def main(argv=None):
     parser.add_argument('--decision-id', default='')
     parser.add_argument('--reason', default='')
     parser.add_argument('--source', default=None)
+    parser.add_argument('--gate-round', default=None, help='Closed or declined sparring gate round (select only).')
     parser.add_argument('--experiment', default='', help='Experiment card id for approve, start and close.')
     parser.add_argument('--input', type=Path, help='Authored appraisal or structured strategy JSON; results are calculated.')
     parser.add_argument('--out', type=Path, help='Fresh directory for exact rendered review bundle.')
     args = parser.parse_args(argv)
     try:
+        shown_workspace = args.workspace
+        if args.gate_round is not None and args.action != 'select':
+            raise ValueError('--gate-round applies only to select')
         if args.action not in {'recover', 'show'} and (args.workspace / PROJECT).exists() and load(args.workspace / PROJECT).get('controller_kind') == 'umbrella':
             args.workspace = safe(args.workspace, read_project(args.workspace)['subprojects']['business']['path'])
         if args.action == 'init':
@@ -1730,7 +1750,11 @@ def main(argv=None):
         elif args.action == 'rename':
             rename_case(args.workspace, args.case, args.title, args.decision_id, args.reason)
         elif args.action in {'select', 'clear'}:
-            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id, args.reason)
+            reason = args.reason
+            repeat = read_project(args.workspace).get('last_selection_decision_id') == args.decision_id
+            if args.action == 'select' and not repeat:
+                reason += ' ' + _gate_note(args, shown_workspace)
+            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id, reason)
         elif args.action == 'correct':
             correct(args.workspace, [args.case] if args.case else [], args.reason, args.decision_id, source_path=args.source)
         elif args.action == 'recover':

@@ -674,7 +674,8 @@ def _route_packet(selected: dict[str, Any], reason: str, *, former_skill: str,
                     raise
                 raise ValueError(f'{exc}: only on an explicit founder choice, run `python3 scripts/case_workspace.py '
                                  f'select --workspace projects/{project} --case {case_id or "<id>"} --configuration '
-                                 f'"<chosen scope>" --decision-id <id> --reason "<founder decision>"`, then route again') from exc
+                                 f'"<chosen scope>" --decision-id <id> --reason "<founder decision>" --gate-round R-00N`, after the '
+                                 'founder argued the case (sparring.py open --kind gate) or declined (sparring.py decline-gate); then route again') from exc
             if design:
                 plan_path = project_root / 'strategy/strategy-plan.json'
                 if not plan_path.is_file():

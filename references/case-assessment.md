@@ -42,7 +42,7 @@ Source-attributed decision-relevant figures use `{{source_numeric.<id>}}`; inspe
 
 ## One selected business
 
-Select only from an explicit user choice: `case_workspace.py select ... --reason <user-decision>`. Selection does not validate the idea; researching B must not select it or invalidate unrelated A.
+Select only from an explicit user choice, after an argued or declined gate round (`sparring.py open --kind gate`, or `sparring.py decline-gate`): `case_workspace.py select ... --reason <user-decision> --gate-round R-00N`. Selection does not validate the idea; researching B must not select it or invalidate unrelated A.
 
 Only startup-business-builder assembles the root `strategy/business-plan.md`, publishing with `case_workspace.py plan`. Missing sections remain visible. A complete document is not evidence of viability or external-action approval. A newly answered question or deep dive makes selected-case insights pending and blocks plan use until reconciled. Final plans need `prepare-plan` and a separate review. A nine-heading document with generic filler remains a semantic-review failure even if the publisher accepts its structure.
 
