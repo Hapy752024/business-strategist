@@ -861,6 +861,11 @@ REFUSED = 'the server refused the push; run git push in the project folder to se
     ('remote: error: File big.bin is 120.00 MB; this exceeds GitHub\'s file size limit of 100.00 MB\n'
      'remote: error: GH001: Large files detected.\n ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
     ('remote: fatal: pack exceeds maximum allowed size\n ! [remote rejected] main -> main (unpacker error)', 'file too large for the server'),
+    ('remote: GitLab: You are attempting to check in one or more blobs which exceed the 100MiB limit:\n'
+     ' ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
+    ('remote: GitLab: Your push has been rejected, because this repository has exceeded its size limit of 10 GB by 1 GB.\n'
+     ' ! [remote rejected] main -> main (pre-receive hook declined)', 'file too large for the server'),
+    ('remote: Commit message lines exceed the 72 character limit.\n ! [remote rejected] main -> main (pre-receive hook declined)', REFUSED),
     ('remote: The commit message exceeds 72 characters.\n ! [remote rejected] main -> main (pre-receive hook declined)', REFUSED),
     (' ! [rejected] main -> main (non-fast-forward)', 'rejected because the remote has newer commits'),
     ('To https://h.invalid/o/site413.git\n ! [rejected] main -> main (fetch first)', 'rejected because the remote has newer commits'),
@@ -1138,18 +1143,90 @@ def test_a_website_repository_in_the_project_folder_is_never_touched(toolkit, ar
     assert 'repository' not in capsys.readouterr().err
 
 
-def test_a_refused_first_save_leaves_no_empty_repository(tmp_path, capsys):
+def test_a_refused_first_save_keeps_the_repository_and_the_hook_saves_it_after_the_repair(tmp_path, capsys):
     folder = project_repo.new_project(tmp_path / 'projects/demo/business-analysis', tmp_path)
     assert folder == tmp_path / 'projects/demo'
     (folder / 'docs').mkdir(parents=True)
     (folder / 'docs/bad.md').write_bytes(b'\0' * 9)
     project_repo.ensure_repository(folder)
-    assert not (folder / '.git').exists() and (folder / 'docs/bad.md').read_bytes() == b'\0' * 9
-    err = capsys.readouterr().err
-    assert err.startswith('warning: no project repository created: refusing to commit: docs/bad.md')
+    assert capsys.readouterr().err == ('warning: the repository of demo exists, but nothing is saved in it yet: refusing to commit: '
+                                       'docs/bad.md (only zero bytes). It is tried again at the next session.\n')
+    assert git(folder, 'rev-list', '--all') == '' and (folder / 'docs/bad.md').read_bytes() == b'\0' * 9
+    assert 'demo: NOT saved. refusing to commit: docs/bad.md (only zero bytes)' in session_start_text(folder)
+    assert git(folder, 'rev-list', '--all') == ''
     (folder / 'docs/bad.md').write_text('fixed')
+    assert 'NOT saved' not in session_start_text(folder)
+    assert 'docs/bad.md' in git(folder, 'ls-tree', '-r', '--name-only', 'HEAD')
+    assert git(folder, 'log', '--format=%an %s') == 'Test Person chore: auto-save'
+
+
+@pytest.mark.parametrize('identity', [True, False], ids=['refused save', 'missing identity'])
+def test_a_foreign_repository_that_appears_after_the_check_is_never_touched(tmp_path, monkeypatch, capsys, identity):
+    folder = tmp_path / 'projects/demo'
+    created, real, seen = project_repo.new_project(folder, tmp_path), project_repo._identity, []
+
+    def appears():
+        website(folder)
+        (folder / 'staged.md').write_text('work of another session')
+        git(folder, 'add', 'staged.md')
+        (folder / 'bad.md').write_bytes(b'\0' * 9)
+        seen.append(listing(folder))
+        if not identity:
+            raise ValueError('no identity')
+        return real()
+    monkeypatch.setattr(project_repo, '_identity', appears)
+    project_repo.ensure_repository(created)
+    assert len(seen) == 1 and listing(folder) == seen[0] and capsys.readouterr().err == ''
+    assert [p.name for p in folder.parent.iterdir()] == ['demo']
+
+
+@pytest.mark.parametrize('commits', [False, True], ids=['lock held', 'already saved'])
+def test_a_save_by_another_process_is_no_reason_for_a_warning(tmp_path, monkeypatch, capsys, commits):
+    folder = tmp_path / 'projects/demo'
+    folder.mkdir(parents=True)
+    (folder / 'a.md').write_text('a')
+    real = project_repo.save
+
+    def save_meanwhile(p, message, **kw):
+        if commits:
+            real(p, 'other')
+            raise RuntimeError('nothing to commit')
+        (p / '.git/index.lock').write_text('')
+        return real(p, message, **kw)
+    monkeypatch.setattr(project_repo, 'save', save_meanwhile)
     project_repo.ensure_repository(folder)
-    assert git(folder, 'log', '--format=%s') == 'chore: initial project snapshot'
+    assert capsys.readouterr().err == '' and (folder / '.git/index.lock').exists() is not commits
+
+
+def test_simultaneous_starts_of_a_new_project_always_leave_one_repository(tmp_path):
+    for name in ('scripts', 'schemas', 'config', 'templates'):
+        shutil.copytree(ROOT / name, tmp_path / name, ignore=shutil.ignore_patterns('__pycache__', 'node_modules'))  # never links
+    script = tmp_path / 'scripts/subprojects.py'
+    assert script.resolve().is_relative_to(tmp_path.resolve()) and not script.is_symlink()
+    for n in range(8):
+        folder = tmp_path / f'projects/p{n}'
+        starts = [subprocess.Popen([sys.executable, str(script), '--workspace', str(folder), '--start', kind], cwd=tmp_path,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for kind in ('marketing', 'branding')]
+        errors = [s.communicate(timeout=30)[1] for s in starts]
+        assert (folder / '.git/HEAD').is_file(), errors
+        assert git(folder, 'config', '--local', 'user.name') == 'Test Person', errors
+        assert 'no project repository created' not in ''.join(errors), errors
+    assert not [p.name for p in (tmp_path / 'projects').iterdir() if p.name.startswith('.')]
+
+
+def test_processes_that_make_the_repository_at_the_same_moment_leave_one(tmp_path):
+    code = ('import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import project_repo as p\n'
+            'time.sleep(max(0, float(sys.argv[3]) - time.time())); p.ensure_repository(Path(sys.argv[2]))')
+    for n in range(15):
+        folder = tmp_path / f'projects/p{n}'
+        folder.mkdir(parents=True)
+        (folder / 'a.md').write_text('a')
+        at = str(time.time() + 0.25)
+        starts = [subprocess.Popen([sys.executable, '-c', code, str(ROOT / 'scripts'), str(folder), at],
+                                   stderr=subprocess.PIPE, text=True) for _ in range(3)]
+        errors = [s.communicate(timeout=30)[1] for s in starts]
+        assert errors == ['', '', ''] and tracked(folder) == ['.gitignore', 'a.md'], (n, errors)
+        assert git(folder, 'log', '--format=%an %s') == 'Test Person chore: initial project snapshot'
 
 
 def test_a_repository_that_appears_while_the_project_is_created_is_left_alone(tmp_path):

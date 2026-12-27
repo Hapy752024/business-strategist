@@ -10,10 +10,10 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import signal
 import sys
+import tempfile
 import time
 import unicodedata
 from pathlib import Path
@@ -368,13 +368,17 @@ def init_repo(project: Path) -> bool:
         _verify(project)  # never write config through a damaged .git into an outer repository
     except ValueError:
         raise ValueError(f'{project.name}: its .git folder is damaged and git does not use it; restore it from a copy. Nothing was changed.') from None
-    _run(project, 'config', 'core.fsync', 'all')
-    _run(project, 'config', 'user.name', name)
-    _run(project, 'config', 'user.email', email)
+    _configure(project, name, email)
     if existing:
         return False
     save(project, 'chore: initial project snapshot')
     return True
+
+
+def _configure(repo: Path, name: str, email: str) -> None:
+    _run(repo, 'config', 'core.fsync', 'all')
+    _run(repo, 'config', 'user.name', name)
+    _run(repo, 'config', 'user.email', email)
 
 
 def new_project(workspace: Path, root: Path | None = None) -> Path | None:
@@ -400,29 +404,46 @@ def new_project(workspace: Path, root: Path | None = None) -> Path | None:
 def ensure_repository(created: Path | None) -> None:
     """Give the project that this command created (see `new_project`) its repository; never fail the command.
 
-    A repository that is already there is never touched, and a refused first save leaves none behind."""
+    A repository that is already there, or that another process makes meanwhile, is never touched or deleted.
+    After a refused first save it stays, and the session hooks try again."""
     if created is None or os.path.lexists(created / '.git'):
         return
     try:
-        init_repo(created)
+        if not _add_repository(created):
+            return
     except (ValueError, RuntimeError, OSError) as exc:
-        state = 'no project repository created'
-        if (created / '.git').exists():
-            if _has_commit(created):
-                state = 'project repository created, but its state is unclear'
-            else:
-                shutil.rmtree(created / '.git', ignore_errors=True)  # made by this call, nothing saved in it
-                if (created / '.git').exists():
-                    state = f'an empty repository was left in {created / ".git"}'
-        print(f'warning: {state}: {printable(redact(str(exc)), keep=chr(10))}', file=sys.stderr)
+        if not os.path.lexists(created / '.git'):
+            print(f'warning: no project repository created: {printable(redact(str(exc)), keep=chr(10))}', file=sys.stderr)
+        return
+    try:
+        save(created, 'chore: initial project snapshot')
+    except (ValueError, RuntimeError, OSError) as exc:
+        busy = isinstance(exc, RuntimeError) and 'index.lock' in str(exc)
+        if not busy and not _has_commit(created):  # otherwise another process is saving, or has saved, the project
+            print(f'warning: the repository of {printable(created.name)} exists, but nothing is saved in it yet: '
+                  f'{printable(redact(str(exc)), keep=chr(10))}. It is tried again at the next session.', file=sys.stderr)
+
+
+def _add_repository(project: Path) -> bool:
+    """Make the repository beside the project, then move it in with one rename; False if one is there by then."""
+    name, email = _identity()
+    with tempfile.TemporaryDirectory(prefix='.new-repository-', dir=project.parent) as place:
+        _run(Path(place), 'init', '-q', '-b', 'main')
+        _configure(_verify(Path(place)), name, email)
+        try:
+            os.rename(Path(place) / '.git', project / '.git')  # fails when another repository is there
+        except OSError:
+            if os.path.lexists(project / '.git'):
+                return False
+            raise
+    return True
 
 
 def _has_commit(project: Path) -> bool:
-    """True also when git cannot tell. --git-dir: never answer for an outer repository."""
     try:
-        return _run(project, '--git-dir', str(project / '.git'), 'rev-parse', '-q', '--verify', 'HEAD', check=False).returncode == 0
+        return _run(project, 'rev-parse', '-q', '--verify', 'HEAD', check=False).returncode == 0
     except RuntimeError:
-        return True
+        return False
 
 
 def has_remote(project: Path) -> bool:
@@ -443,7 +464,7 @@ def secrets_in_history(project: Path) -> list[str]:
 
 
 PUSH_REASONS = [
-    ('file too large for the server', ('http 413', 'error: 413', 'too large', 'file size limit', 'gh001', 'exceeds maximum allowed size')),
+    ('file too large for the server', ('http 413', 'error: 413', 'too large', 'file size limit', 'gh001', 'exceeds maximum allowed size', 'exceeded its size limit')),
     ('rejected because the remote has newer commits', ('(fetch first)', 'non-fast-forward')),
     ('the server refused the push; run git push in the project folder to see why', ('[remote rejected]',)),
     ('file too large for the server', ('exceeds',)),
@@ -458,7 +479,7 @@ PUSH_REASONS = [
 
 def push_reason(returncode: int, stderr: str) -> str:
     """A fixed reason in our own words; nothing from git's text or from a URL is returned."""
-    text = stderr.lower()
+    text = re.sub(r'exceed the [\d.]+ ?[kmgt]i?b limit', 'file size limit', stderr.lower())  # GitLab; not a rule on characters
     for reason, needles in PUSH_REASONS:
         if any(n in text for n in needles):
             return reason
