@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
 
-LAYOUTS = ('*/business-analysis/cases/*/sparring-log.json', '*/cases/*/sparring-log.json')
+CASE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 SHOWN = 3
 QUOTE_LIMIT = 200
 
@@ -33,41 +34,59 @@ def _sparring():
     return sparring
 
 
+def _retired(manifest: Path) -> set[str]:
+    """Retired case ids from the project manifest, read without a lock; unreadable means none are known."""
+    try:
+        cases = json.loads(manifest.read_text())['cases']
+        return {name for name, entry in cases.items() if entry.get('retired')}
+    except Exception:
+        return set()
+
+
 def log_paths(projects: Path) -> tuple[list[Path], list[Path]]:
-    """Existing log files, and logs whose presence could not be established. Only read; never creates anything."""
+    """Existing log files, and logs that exist but cannot safely be read. Only reads; never creates anything."""
     found: list[Path] = []
-    unknown: list[Path] = []
+    unreadable: list[Path] = []
     try:
         names = sorted(p for p in Path(projects).iterdir() if not p.name.startswith('_'))
     except OSError:
-        return found, unknown
+        return found, unreadable
     for project in names:
-        for base in (project / 'business-analysis' / 'cases', project / 'cases'):
+        for root in (project / 'business-analysis', project):
+            base = root / 'cases'
             try:
-                folders = sorted(os.scandir(base), key=lambda e: e.name)
+                folders = sorted(e.name for e in os.scandir(base))
             except (FileNotFoundError, NotADirectoryError):
                 continue
             except OSError:
-                unknown.append(base)
+                unreadable.append(base)
                 continue
-            for folder in folders:
-                log = base / folder.name / 'sparring-log.json'
+            retired = None
+            for name in folders:
+                if not CASE_ID.fullmatch(name):
+                    continue
+                log = base / name / 'sparring-log.json'
                 try:
-                    log.stat()
+                    mode = os.lstat(log).st_mode
                 except (FileNotFoundError, NotADirectoryError):
                     continue
                 except OSError:
-                    pass
-                found.append(log)
-    return found, unknown
+                    unreadable.append(log)
+                    continue
+                if retired is None:
+                    retired = _retired(root / 'project-manifest.json')
+                if name in retired:
+                    continue
+                (found if stat.S_ISREG(mode) else unreadable).append(log)
+    return found, unreadable
 
 
 def due_items(projects: Path, today: date) -> tuple[list[dict], list[str]]:
     """Open commitments due on or before today (oldest first), then log paths that could not be read."""
     projects = Path(projects)
     due: list[dict] = []
-    found, unknown = log_paths(projects)
-    unreadable = [p.relative_to(projects).as_posix() for p in unknown]
+    found, bad = log_paths(projects)
+    unreadable = [p.relative_to(projects).as_posix() for p in bad]
     if not found:
         return due, unreadable
     sparring = _sparring()
@@ -97,7 +116,7 @@ def render(items: list[dict], unreadable: list[str], today: date) -> str:
     if items:
         lines.append('Open commitments the founder made earlier:')
         for i in items[:SHOWN]:
-            lines.append(f'- {i["project"]}/{i["case"]} {i["id"]}, due {i["due"]} {age(i["due"], today)}: '
+            lines.append(f'- {quoted(i["project"])}/{i["case"]} {i["id"]}, due {i["due"]} {age(i["due"], today)}: '
                          f'"{quoted(i["action"])}". Stop if: "{quoted(i["stop_if"])}".')
         if len(items) > SHOWN:
             lines.append(f'- {len(items) - SHOWN} more due commitments not shown.')

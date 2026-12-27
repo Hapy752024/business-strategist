@@ -273,7 +273,7 @@ def test_load_log_matches_read_log_and_only_reads(tmp_path, monkeypatch):
 # --- dispatch ---------------------------------------------------------------
 
 def dispatch(root, case='a', today=TODAY):
-    packet = {'case_context': {'case_id': case, 'output_root': str(root / 'cases' / case)}} if case else {}
+    packet = {'case_context': {'case_id': case, 'project_root': str(root), 'output_root': str(root / 'strategy')}} if case else {}
     return route_hook.sparring_text(packet, today)
 
 
@@ -360,3 +360,118 @@ def test_real_dispatch_without_any_case_adds_nothing(tmp_path, monkeypatch):
     ev = {'hook_event_name': 'PreToolUse', 'tool_name': 'Skill', 'cwd': '/',
           'tool_input': {'skill': 'idea-grill', 'args': json.dumps({'route': route, 'input': 'go'})}}
     assert 'Sparring for case' not in context_of(route_hook.check_dispatch(ev))
+
+
+REQUIRED_ROUTES = {'startup-business-builder', 'marketing-strategy', 'seo-page-planning', 'gtm-strategy',
+                   'idea-validation', 'evidence-scout'}
+
+
+def every_route_text(tmp_path, monkeypatch, layout, zero=False):
+    business = selected_project(tmp_path, monkeypatch, layout)
+    if zero:
+        (business / 'cases/a/sparring-log.json').write_bytes(b'\0' * 8)
+    seen = {}
+    for spec in routing.load_routes():
+        for named in (True, False):
+            route = {**GTM, 'request': spec['id'], 'intent': spec['id'], **({'case': 'a'} if named else {})}
+            ev = event('skill', route)
+            ev['tool_input']['skill'] = spec['skill']
+            try:
+                out = context_of(route_hook.check_dispatch(ev))
+            except Exception:
+                continue
+            if '"case_id": "a"' in out:
+                seen.setdefault(spec['id'], set()).add('Sparring for case a: ' + out.split('Sparring for case a: ')[1]
+                                                       if 'Sparring for case a: ' in out else '')
+    return seen
+
+
+@pytest.mark.parametrize('layout', ['umbrella', 'flat'])
+@pytest.mark.parametrize('zero', [False, True])
+def test_every_route_that_takes_a_case_reports_the_real_log(tmp_path, monkeypatch, layout, zero):
+    seen = every_route_text(tmp_path, monkeypatch, layout, zero)
+    assert REQUIRED_ROUTES <= set(seen), sorted(seen)
+    for route, texts in seen.items():
+        assert len(texts) == 1, (route, texts)
+        (text,) = texts
+        if zero:
+            assert 'unreadable' in text, (route, text)
+        else:
+            assert text.startswith('Sparring for case a: 1 open round, 0 due commitments.'), (route, text)
+
+
+SYSTEM_PYTHON = '/usr/bin/python3'  # the interpreter the hooks run under; the test venv's python may differ
+
+
+def system_python_has_jsonschema():
+    try:
+        return subprocess.run([SYSTEM_PYTHON, '-c', 'import jsonschema'], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def run_system_hook(tmp_path):
+    env = {**os.environ, 'CLAUDE_PROJECT_DIR': str(tmp_path), 'SPARRING_TODAY': '2026-12-27'}
+    r = subprocess.run([SYSTEM_PYTHON, str(HOOK)], input='{}', text=True, capture_output=True, env=env, cwd=tmp_path, timeout=20)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root ignores permissions')
+def test_unreadable_case_folder_is_reported_by_the_hook_interpreter(tmp_path):
+    if not system_python_has_jsonschema():
+        pytest.skip('system python3 lacks jsonschema')
+    root = make_case(tmp_path)
+    commit(root, '2026-12-20')
+    folder = root / 'cases/a'
+    folder.chmod(0)
+    try:
+        out = run_system_hook(tmp_path)
+    finally:
+        folder.chmod(stat.S_IRWXU)
+    assert 'topic/cases/a/sparring-log.json' in json.loads(out)['hookSpecificOutput']['additionalContext']
+
+
+def test_hook_interpreter_reports_a_due_commitment(tmp_path):
+    if not system_python_has_jsonschema():
+        pytest.skip('system python3 lacks jsonschema')
+    commit(make_case(tmp_path), '2026-12-20')
+    assert 'topic/a C-001' in run_system_hook(tmp_path)
+
+
+def test_symlinked_log_is_unreadable(tmp_path):
+    root = make_case(tmp_path)
+    commit(root, '2026-12-20')
+    real = root / 'cases/a/sparring-log.json'
+    elsewhere = tmp_path / 'elsewhere.json'
+    real.rename(elsewhere)
+    real.symlink_to(elsewhere)
+    assert sparring_due.due_items(tmp_path / 'projects', TODAY) == ([], ['topic/cases/a/sparring-log.json'])
+
+
+def test_retired_case_is_left_out_and_a_broken_manifest_hides_nothing(tmp_path):
+    root = make_case(tmp_path)
+    commit(root, '2026-12-20')
+    manifest = root / c.PROJECT
+    data = json.loads(manifest.read_text())
+    data['cases']['a']['retired'] = True
+    manifest.write_text(json.dumps(data))
+    assert sparring_due.due_items(tmp_path / 'projects', TODAY) == ([], [])
+    manifest.write_bytes(b'\0' * 8)
+    items, unreadable = sparring_due.due_items(tmp_path / 'projects', TODAY)
+    assert [i['id'] for i in items] == ['C-001']
+
+
+def test_folder_that_is_not_a_case_identifier_is_ignored(tmp_path):
+    root = make_case(tmp_path)
+    commit(root, '2026-12-20')
+    (root / 'cases/Bad Name').mkdir()
+    (root / 'cases/Bad Name/sparring-log.json').write_bytes(b'\0')
+    items, unreadable = sparring_due.due_items(tmp_path / 'projects', TODAY)
+    assert [i['id'] for i in items] == ['C-001'] and unreadable == []
+
+
+def test_project_folder_name_is_cleaned_in_the_commitment_line(tmp_path):
+    commit(make_case(tmp_path, 'we"ird\u202e'), '2026-12-20')
+    line = run_hook(tmp_path).splitlines()[1]
+    assert line.startswith("- we'ird/a C-001") and '\u202e' not in line

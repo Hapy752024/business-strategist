@@ -174,7 +174,7 @@ def sparring_text(packet: dict, today: date | None = None) -> str:
     head = f'Sparring for case {case_id}: '
     try:
         from scripts import sparring
-        log = sparring.load_log(Path(context['output_root']) / sparring.LOG, case_id)
+        log = sparring.load_log(Path(context['project_root']) / 'cases' / case_id / sparring.LOG, case_id)
         today = today or date.today()
         rounds = sum(r['status'] != 'closed' for r in log['rounds'])
         due = sum(c['status'] == 'open' and date.fromisoformat(c['due']) <= today for c in log['commitments'])
