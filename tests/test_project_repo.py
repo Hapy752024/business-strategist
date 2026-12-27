@@ -604,3 +604,85 @@ def test_push_refuses_history_containing_secret_paths(repo, tmp_path):
     result = push(repo)
     assert result.startswith('failed:') and '.env.local' in result and 'SECRET=1' not in result
     assert git(bare, 'for-each-ref') == ''
+
+
+# ---- review round 3 -------------------------------------------------------
+@pytest.mark.parametrize('user', ['u', 'u@v', 'u/v'])
+@pytest.mark.parametrize('password', ['PWD', 'PW@D', 'PW/D', 'PW?D', 'PW#D'])
+@pytest.mark.parametrize('tail', ['', '?q=QRY', '?q=Q@RY', '?x@QRY', '#FRG', '#F@RG', '?a=b#F@RG'])
+def test_redact_table_never_leaks_any_part_of_a_secret(user, password, tail):
+    url = f'https://{user}:{password}@h.invalid/r.git{tail}'
+    out = project_repo.redact(url)
+    for marker in ('PW', 'D', 'QRY', 'RY', 'FRG', 'RG', 'u:', 'v:'):
+        assert marker not in out.replace('h.invalid', '').replace('https', '').replace('redacted', '').replace('r.git', ''), (url, out)
+
+
+@pytest.mark.parametrize('url', ['https://u:p@SECRET?x@h/r', 'https://u:p@SECRET#x@h/r', 'https://u:p@SECRET/p?x@h/r'])
+def test_redact_withholds_address_when_an_at_follows_query_or_fragment(url):
+    assert project_repo.redact(url) == 'https://[redacted]'
+
+
+def test_redact_keeps_scp_style_addresses():
+    assert project_repo.redact('git@github.invalid:org/r.git') == 'git@github.invalid:org/r.git'
+
+
+def test_linked_repos_json_never_holds_part_of_a_secret(tmp_path):
+    p = project(tmp_path)
+    website(p / 'site', remote='https://u:p@SECRET?x@h/r')
+    init_repo(p)
+    assert 'SECRET' not in (p / 'linked-repos.json').read_text()
+
+
+def test_push_refuses_a_secret_the_new_remote_has_never_seen(repo, tmp_path):
+    old, new = tmp_path / 'old.git', tmp_path / 'new.git'
+    for b in (old, new):
+        git(tmp_path, 'init', '-q', '--bare', str(b))
+    git(repo, 'remote', 'add', 'origin', str(old))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    git(repo, 'add', '-f', '.env.local')
+    git(repo, 'commit', '-qm', 'secret')
+    git(repo, 'rm', '--cached', '-q', '.env.local')
+    git(repo, 'commit', '-qm', 'removed')
+    git(repo, 'push', '-q', 'origin', 'HEAD')  # by hand; origin/main now tracks it
+    git(repo, 'remote', 'set-url', 'origin', str(new))
+    save(repo, 'x')
+    result = push(repo)
+    assert result.startswith('failed:') and '.env.local' in result and 'SECRET=1' not in result
+    assert git(new, 'for-each-ref') == ''
+
+
+def test_push_sees_secrets_in_the_root_commit_despite_user_config(tmp_path):
+    p = project(tmp_path)
+    git(p, 'init', '-q', '-b', 'main')
+    git(p, 'config', 'user.name', 'x')
+    git(p, 'config', 'user.email', 'x@example.invalid')
+    git(p, 'config', 'log.showRoot', 'false')
+    git(p, 'add', '-f', '.env.local')
+    git(p, 'commit', '-qm', 'root with secret')
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    git(p, 'remote', 'add', 'origin', str(bare))
+    git(p, 'config', 'strategist.autopush', 'true')
+    result = push(p)
+    assert result.startswith('failed:') and '.env.local' in result
+    assert git(bare, 'for-each-ref') == ''
+
+
+def test_push_covers_secrets_added_in_merge_commits(repo, tmp_path):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'config', 'strategist.autopush', 'true')
+    git(repo, 'checkout', '-q', '-b', 'side')
+    (repo / 'side.md').write_text('s')
+    git(repo, 'add', 'side.md')
+    git(repo, 'commit', '-qm', 'side')
+    git(repo, 'checkout', '-q', 'main')
+    (repo / 'main.md').write_text('m')
+    git(repo, 'add', 'main.md')
+    git(repo, 'commit', '-qm', 'main')
+    (repo / '.env.local').write_text('K')
+    git(repo, 'merge', '-q', '--no-commit', '--no-ff', 'side')
+    git(repo, 'add', '-f', '.env.local')
+    git(repo, 'commit', '-qm', 'merge with secret')
+    assert '.env.local' in push(repo)

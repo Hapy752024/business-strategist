@@ -35,21 +35,17 @@ def _is_secret(name: str) -> bool:
 def redact(text: str) -> str:
     """Remove credentials from URLs inside any text, never leaking part of one.
 
-    Userinfo is dropped up to the last `@` before any `?`/`#`; the query and
-    fragment are dropped. When the only `@` follows a `?` or `#` the split is
-    ambiguous (a password or a token), so the whole address is withheld.
+    If any `@` follows the first `?` or `#`, userinfo and query cannot be told
+    apart, so the whole address is withheld. Otherwise userinfo is dropped up
+    to the last `@`, and the query and fragment are dropped.
     """
     def clean(match):
         scheme, rest = match.group(0).split('://', 1)
         cut = re.search(r'[?#]', rest)
-        before = rest[:cut.start()] if cut else rest
-        if '@' in before:
-            rest = rest[:cut.start() if cut else None].rsplit('@', 1)[-1]
-        elif cut and '@' in rest[cut.start():]:
+        if cut and '@' in rest[cut.start():]:
             return f'{scheme}://[redacted]'
-        else:
-            rest = before
-        return f'{scheme}://{rest}'
+        rest = rest[:cut.start()] if cut else rest
+        return f"{scheme}://{rest.rsplit('@', 1)[-1]}"
     return re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', clean, text)
 
 
@@ -359,8 +355,11 @@ def autopush(project: Path) -> bool:
 
 
 def secrets_in_history(project: Path) -> list[str]:
-    """Secret-named paths in commits that a push to origin would send (names only)."""
-    out = _git(Path(project), 'log', '-m', '--no-renames', '--name-only', '--format=', '-z', 'HEAD', '--not', '--remotes=origin')
+    """Secret-named paths in any commit reachable from HEAD (names only).
+
+    Local tracking refs say nothing about what a remote holds, so nothing is excluded.
+    """
+    out = _git(Path(project), '-c', 'log.showRoot=true', 'log', '-m', '--no-renames', '--name-only', '--format=', '-z', 'HEAD')
     return sorted({n for n in out.split('\0') if n and _is_secret_path(n)})
 
 
@@ -373,7 +372,7 @@ def push(project: Path, timeout: float = 10) -> str:
     try:
         leaked = secrets_in_history(project)
         if leaked:
-            return 'failed: history contains secret files (' + ', '.join(leaked[:5]) + '); not pushing, history is never rewritten'
+            return 'failed: history contains secret files (' + ', '.join(leaked[:5]) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
     except RuntimeError as exc:
         return f'failed: {redact(str(exc))}'
