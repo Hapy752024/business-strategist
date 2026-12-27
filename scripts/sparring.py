@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,8 +26,13 @@ LOG = 'sparring-log.json'
 METHODS = {'smoke_test', 'responder_interview', 'other_interview', 'other'}
 DECISIONS = {'continue', 'change', 'stop'}
 OUTCOMES = {'done', 'not_done', 'dropped'}
-# A URL ends where the text goes on as part of the same address.
-URL_END = r'(?![\w\-~%/?#&=+@]|\.\w|:\d)'
+# Files the toolkit generates are not retrieved evidence, wherever they lie.
+GENERATED = {'manifest.json', 'experiment-card.json', 'message-variants.json', 'budget-approval.json',
+             'budget.approval.json', 'smoke-test-plan.md'}
+ACCEPTED = ('accepted sources: files under market_research/, files under cases/<case>/market_research/ '
+            '(not manifest.json or smoke-kit templates), and closed experiment cards with a result '
+            '(cases/<case>/experiments/E-*.json)')
+URL_TOKEN = re.compile(r'https?://[^\s<>"\\]+')
 
 
 def _text(name, value):
@@ -39,6 +46,8 @@ def _empty(case_id):
 
 
 def _path(root, case_id):
+    if not isinstance(case_id, str) or not case_id.strip():
+        raise ValueError('case id must be non-empty')
     return cases.safe(root, str((cases.resolve(root, case_id) / LOG).relative_to(Path(root).absolute())))
 
 
@@ -103,24 +112,82 @@ def open_round(root, case_id, *, kind, question, position, prediction=None, conf
     return _update(root, case_id, change)
 
 
+def _json_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _json_strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _json_strings(v)
+
+
+def _parsed(text):
+    """JSON (or JSON Lines) document, else None."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    lines = [x for x in text.splitlines() if x.strip()]
+    try:
+        return [json.loads(x) for x in lines] if len(lines) > 1 else None
+    except ValueError:
+        return None
+
+
+def _searchable(text, doc):
+    if doc is not None:
+        return list(_json_strings(doc))
+    text = text.replace('\\/', '/')
+    return [re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)]
+
+
+def _clean(token):
+    """Strip sentence punctuation and unmatched closing brackets from an address."""
+    while token:
+        if token[-1] in ".,;:!?'*":
+            token = token[:-1]
+        elif token[-1] in ')]}' and token.count(token[-1]) > token.count('([{'[')]}'.index(token[-1])]):
+            token = token[:-1]
+        else:
+            break
+    return token
+
+
+def _addresses(texts):
+    return {_clean(t) for text in texts for t in URL_TOKEN.findall(text)}
+
+
+def _check_url(url):
+    parts = urlsplit(url)
+    if parts.scheme not in {'http', 'https'} or not parts.hostname or re.search(r'\s', url):
+        raise ValueError(f'not a URL (needs http:// or https:// and a host): {url}')
+
+
 def _source(root, case_id, relative):
     relative = _text('source', relative)
-    bad = ValueError(f'source not usable: {relative}')
+    bad = ValueError(f'source not usable: {relative}; {ACCEPTED}')
     try:
         path = cases.safe(root, relative)
     except ValueError:
         raise bad from None
     parts = Path(relative).parts
-    if not (parts[0] == 'market_research' or parts[:2] == ('cases', case_id)):
-        raise ValueError(f'source outside market_research/ and cases/{case_id}/: {relative}')
-    if path == _path(root, case_id):
-        raise ValueError(f'source must not be the sparring log: {relative}')
-    if not path.is_file():
+    experiment = parts[:3] == ('cases', case_id, 'experiments') and len(parts) == 4 and re.fullmatch(r'E-.*\.json', parts[3])
+    if not (parts[0] == 'market_research' or parts[:3] == ('cases', case_id, 'market_research') or experiment):
         raise bad
-    data = path.read_bytes()
-    if not data.strip(b'\0'):
-        raise ValueError(f'source is empty: {relative}')
-    return Path(relative).as_posix(), data.decode('utf-8', 'replace').replace('\\/', '/')
+    if path == _path(root, case_id) or parts[-1] in GENERATED or not path.is_file():
+        raise bad
+    raw = path.read_bytes()
+    text = raw.decode('utf-8', 'replace')
+    if not raw.strip(b'\0 \t\r\n\x0b\x0c'):
+        raise ValueError(f'source is empty: {relative}; {ACCEPTED}')
+    doc = _parsed(text)
+    if isinstance(doc, (dict, list)) and not doc:
+        raise ValueError(f'source is empty: {relative}; {ACCEPTED}')
+    if experiment and not (isinstance(doc, dict) and doc.get('status') == 'closed' and doc.get('result') is not None):
+        raise ValueError(f'source is an experiment card that is not closed with a result: {relative}; {ACCEPTED}')
+    return Path(relative).as_posix(), _searchable(text, doc), hashlib.sha256(raw).hexdigest()
 
 
 def reveal(root, case_id, round_id, *, result, sources=(), urls=(), coverage_gap=''):
@@ -128,21 +195,26 @@ def reveal(root, case_id, round_id, *, result, sources=(), urls=(), coverage_gap
     result = _text('result', result)
     coverage_gap = (coverage_gap or '').strip()
     urls = [_text('url', u) for u in urls]
-    texts = dict(_source(root, case_id, s) for s in sources)
-    if not texts and not coverage_gap:
+    found = {}
+    for src in sources:
+        name, texts, digest = _source(root, case_id, src)
+        found[name] = (texts, digest)
+    if not found and not coverage_gap:
         raise ValueError('reveal needs a source file, or a coverage_gap naming what was searched and what failed')
-    if urls and not texts:
+    if urls and not found:
         raise ValueError('urls need a source file that contains them')
+    addresses = _addresses(t for texts, _ in found.values() for t in texts)
     for url in urls:
-        pattern = re.compile(re.escape(url) + URL_END)
-        if not any(pattern.search(t) for t in texts.values()):
-            raise ValueError(f'URL not found in any source: {url}')
+        _check_url(url)
+        if _clean(url) not in addresses:
+            raise ValueError(f'URL not found as a whole address in any source: {url}')
 
     def change(log):
         r = _find(log['rounds'], round_id, 'round')
         if r['status'] != 'open':
             raise ValueError(f'round {round_id} is not open (status: {r["status"]})')
-        r.update(status='revealed', result=result, sources=list(texts), urls=list(dict.fromkeys(urls)),
+        r.update(status='revealed', result=result, sources=list(found),
+                 source_digests={k: v[1] for k, v in found.items()}, urls=list(dict.fromkeys(urls)),
                  coverage_gap=coverage_gap, revealed_at=cases.now())
         return r
     return _update(root, case_id, change)
@@ -215,6 +287,9 @@ def gate_ready(root, case_id, round_id):
     r = _find(read_log(root, case_id)['rounds'], round_id, 'round')
     if r['kind'] != 'gate':
         raise ValueError(f'round {round_id} is not a gate round')
+    latest = [x for x in read_log(root, case_id)['rounds'] if x['kind'] == 'gate'][-1]
+    if latest['id'] != round_id:
+        raise ValueError(f'gate {round_id} is superseded by newer gate {latest["id"]}')
     if r['declined']:
         return r
     if r['status'] != 'closed':
@@ -246,6 +321,17 @@ def _line(action, record):
     return LINES['record']
 
 
+USED = {
+    'open': {'kind', 'question', 'position', 'prediction', 'confidence', 'stop_condition'},
+    'reveal': {'round', 'result', 'source', 'url', 'coverage_gap'},
+    'close': {'round', 'decision', 'reason'},
+    'decline-gate': {'reason'},
+    'commit': {'action', 'due', 'stop_if', 'method', 'why_not_smoke_test'},
+    'resolve': {'commitment', 'outcome', 'observed'},
+    'show': set(),
+}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['open', 'reveal', 'close', 'decline-gate', 'commit', 'resolve', 'show'])
@@ -256,14 +342,19 @@ def main(argv=None):
                  'commitment', 'outcome', 'observed'):
         parser.add_argument('--' + flag, default=None)
     parser.add_argument('--confidence', type=int, default=None)
-    parser.add_argument('--source', action='append', default=[])
-    parser.add_argument('--url', action='append', default=[])
+    parser.add_argument('--source', action='append')
+    parser.add_argument('--url', action='append')
     args = parser.parse_args(argv)
     try:
         ws = args.workspace
         if (ws / cases.PROJECT).exists() and cases.load(ws / cases.PROJECT).get('controller_kind') == 'umbrella':
             ws = cases.safe(ws, cases.read_project(ws)['subprojects']['business']['path'])
         a, case = args.command, args.case
+        for dest in set().union(*USED.values()) - USED[a]:
+            if getattr(args, dest) is not None:
+                raise ValueError(f'--{dest.replace("_", "-")} does not apply to {a}')
+        if a == 'commit' and args.method is None:
+            raise ValueError('--method is required for commit')
         if a == 'show':
             print(cases.encoded(read_log(ws, case)), end='')
             return 0
@@ -271,7 +362,7 @@ def main(argv=None):
             record = open_round(ws, case, kind=args.kind, question=args.question, position=args.position,
                                 prediction=args.prediction, confidence=args.confidence, stop_condition=args.stop_condition)
         elif a == 'reveal':
-            record = reveal(ws, case, args.round, result=args.result, sources=args.source, urls=args.url,
+            record = reveal(ws, case, args.round, result=args.result, sources=args.source or [], urls=args.url or [],
                             coverage_gap=args.coverage_gap or '')
         elif a == 'close':
             record = close_round(ws, case, args.round, decision=args.decision, reason=args.reason)
@@ -279,7 +370,7 @@ def main(argv=None):
             record = decline_gate(ws, case, reason=args.reason)
         elif a == 'commit':
             record = commit_to(ws, case, action=args.action, due=args.due, stop_if=args.stop_if,
-                               method=args.method or 'other', why_not_smoke_test=args.why_not_smoke_test or '')
+                               method=args.method, why_not_smoke_test=args.why_not_smoke_test or '')
         else:
             record = resolve_commitment(ws, case, args.commitment, outcome=args.outcome, observed=args.observed)
         print(cases.encoded(record) + _line(a, record))

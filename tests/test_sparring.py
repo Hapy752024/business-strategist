@@ -74,14 +74,171 @@ def test_url_with_escaped_slashes_is_found(tmp_path):
     s.reveal(p, 'a', r['id'], result='4%', sources=['market_research/esc.json'], urls=['https://example.com/a'])
 
 
-def test_own_experiment_result_is_a_source_but_the_log_is_not(tmp_path):
+def card(p, status, result, name='E-one.json'):
+    f = p / 'cases/a/experiments' / name
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({'id': 'E-one', 'status': status, 'result': result}))
+    return 'cases/a/experiments/' + name
+
+
+def test_own_closed_experiment_is_a_source_but_planned_card_and_log_are_not(tmp_path):
     p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
-    card = p / 'cases/a/experiments/E-one.json'; card.parent.mkdir(exist_ok=True); card.write_text('{"id": "E-one"}')
     with pytest.raises(ValueError, match='source'):
         s.reveal(p, 'a', r['id'], result='6 bookings', sources=['cases/a/sparring-log.json'])
-    s.reveal(p, 'a', r['id'], result='6 bookings', sources=['cases/a/experiments/E-one.json'])
+    for status, result in (('planned', None), ('approved', None), ('running', None), ('closed', None)):
+        with pytest.raises(ValueError, match='accepted'):
+            s.reveal(p, 'a', r['id'], result='x', sources=[card(p, status, result)])
+    s.reveal(p, 'a', r['id'], result='6 bookings', sources=[card(p, 'closed', {'counts': {'booked': 6}})])
 
 
+def test_generated_files_are_not_evidence(tmp_path):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    c.publish_assumptions(p, 'a', {'revision': 1, 'owner_module': 'idea-grill', 'entries': []}, 'seed', 'seed')
+    smoke = p / 'cases/a/market_research/smoke'
+    smoke.mkdir(parents=True)
+    for name in ('message-variants.json', 'budget-approval.json', 'budget.approval.json', 'experiment-card.json', 'smoke-test-plan.md'):
+        (smoke / name).write_text('{"a": "real looking text"}')
+    (smoke / 'responders.json').write_text('[]\n')
+    bad = ['cases/a/assumptions.json', 'cases/a/market_research/manifest.json', 'cases/a/case_insights.md',
+           'cases/a/market_research/smoke/responders.json'] + ['cases/a/market_research/smoke/' + n for n in (
+               'message-variants.json', 'budget-approval.json', 'budget.approval.json', 'experiment-card.json', 'smoke-test-plan.md')]
+    for src in bad:
+        with pytest.raises(ValueError, match='accepted'):
+            s.reveal(p, 'a', r['id'], result='x', sources=[src])
+    (smoke / 'responders.json').write_text('[{"count": 3}]')
+    s.reveal(p, 'a', r['id'], result='x', sources=['cases/a/market_research/smoke/responders.json'])
+
+
+def test_other_case_folder_is_not_allowed(tmp_path):
+    p = topic(tmp_path); c.add_case(p, 'b', 'B'); r = s.open_round(p, 'a', **PRED)
+    f = p / 'cases/b/market_research/x.json'; f.parent.mkdir(parents=True, exist_ok=True); f.write_text('{"x": 1}')
+    with pytest.raises(ValueError, match='accepted'):
+        s.reveal(p, 'a', r['id'], result='x', sources=['cases/b/market_research/x.json'])
+
+
+@pytest.mark.parametrize('content', [' \n\t ', '{}', '[]', ' {} \n'])
+def test_blank_and_empty_container_files_are_not_evidence(tmp_path, content):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    (p / 'market_research/blank.json').write_text(content)
+    with pytest.raises(ValueError, match='source'):
+        s.reveal(p, 'a', r['id'], result='x', sources=['market_research/blank.json'])
+
+
+A = 'https://example.com/a'
+
+
+def reveal_url(tmp_path, content, url, name='x.json'):
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    (p / 'market_research' / name).write_text(content)
+    return s.reveal(p, 'a', r['id'], result='x', sources=['market_research/' + name], urls=[url])
+
+
+@pytest.mark.parametrize('content,url', [
+    ('{"link": "https://example.com/a"}', 'link'),
+    ('{"link": "https://example.com/a"}', 'example.com/a'),
+    ('{"link": "https://example.com/a"}', 'ftp://example.com/a'),
+    ('{"link": "https://example.com/a"}', 'https://'),
+    ('{"link": "https://example.com/a"}', 'https://example.com/a b'),
+    ('"https://example.com/?a=1\\u0026b=2"', 'https://example.com/?a=1'),
+    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/caf'),
+    ('{"u": "https://example.com/caf\u00e9"}', 'https://example.com/caf'),
+    *[(f'see https://example.com/a{ch}b here', A) for ch in ',;!$\'(*:']
+    , ('https://r.com/?u=https://b.com/x', 'https://b.com/x'),
+])
+def test_url_check_rejects_non_urls_and_truncations(tmp_path, content, url):
+    with pytest.raises(ValueError):
+        reveal_url(tmp_path, content, url)
+
+
+@pytest.mark.parametrize('content,url', [
+    ('{"u": "https://example.com/?a=1\\u0026b=2"}', 'https://example.com/?a=1&b=2'),
+    ('{"u": "https://example.com/?a=1&b=2"}', 'https://example.com/?a=1&b=2'),
+    ('{"u": "https://example.com/caf\\u00e9"}', 'https://example.com/café'),
+    ('{"u": "https:\\/\\/example.com\\/a"}', A),
+    ('{"u": "https://example.com/a"}\n{"v": 1}\n', A),
+    ('[x](https://example.com/a)', A),
+    ('Read https://example.com/a.', A),
+    ('(see https://example.com/a), then', A),
+    ('<a href="https://example.com/a">x</a>', A),
+    ('https://r.com/?u=https://b.com/x', 'https://r.com/?u=https://b.com/x'),
+])
+def test_url_check_accepts_whole_addresses_in_any_encoding(tmp_path, content, url):
+    assert reveal_url(tmp_path, content, url, name='x.md' if content.startswith(('[', 'R', '(')) else 'x.json')['urls'] == [url]
+
+
+def test_sources_are_stored_with_digests(tmp_path):
+    import hashlib
+    p = topic(tmp_path); r = s.open_round(p, 'a', **PRED)
+    out = s.reveal(p, 'a', r['id'], result='4%', sources=[SRC])
+    assert out['sources'] == [SRC]
+    assert out['source_digests'] == {SRC: hashlib.sha256((p / SRC).read_bytes()).hexdigest()}
+
+
+def test_empty_case_id_is_rejected_everywhere(tmp_path):
+    p = topic(tmp_path)
+    calls = [lambda: s.read_log(p, ''), lambda: s.open_round(p, '', **PRED), lambda: s.reveal(p, '', 'R-001', result='x', sources=[SRC]),
+             lambda: s.decline_gate(p, '', reason='x'), lambda: s.close_round(p, '', 'R-001', decision='stop', reason='x'),
+             lambda: s.commit_to(p, '', action='x', due='2027-01-15', stop_if='x'),
+             lambda: s.resolve_commitment(p, '', 'C-001', outcome='done', observed='x'), lambda: s.gate_ready(p, '', 'R-001')]
+    for call in calls:
+        with pytest.raises(ValueError, match='case'):
+            call()
+    assert not (p / 'sparring-log.json').exists()
+
+
+def test_only_the_latest_gate_counts(tmp_path):
+    p = topic(tmp_path)
+    gate = dict(kind='gate', question='Continue?', position='Two paid pilots.', stop_condition='No third by March.')
+    old = s.open_round(p, 'a', **gate)
+    s.reveal(p, 'a', old['id'], result='Friends.', sources=[SRC]); s.close_round(p, 'a', old['id'], decision='continue', reason='Go.')
+    assert s.gate_ready(p, 'a', old['id'])
+    new = s.open_round(p, 'a', **gate)
+    s.reveal(p, 'a', new['id'], result='Friends.', sources=[SRC]); s.close_round(p, 'a', new['id'], decision='stop', reason='No.')
+    with pytest.raises(ValueError, match=new['id']):
+        s.gate_ready(p, 'a', old['id'])
+
+
+def test_cli_commit_requires_method_and_rejects_foreign_flags(tmp_path):
+    p = topic(tmp_path)
+    base = ['--workspace', str(p), '--case', 'a']
+    commit = ['commit', *base, '--action', 'Call five brokers', '--due', '2027-01-15', '--stop-if', 'no reply']
+    out = cli(*commit)
+    assert out.returncode == 2 and 'method' in out.stderr and len(out.stderr.strip().splitlines()) == 1
+    assert cli(*commit, '--method', 'other').returncode == 0
+    out = cli(*commit, '--method', 'other', '--result', 'x')
+    assert out.returncode == 2 and '--result' in out.stderr and len(out.stderr.strip().splitlines()) == 1
+    assert cli('show', *base, '--reason', 'x').returncode == 2
+
+
+def test_cli_every_instruction_line(tmp_path, ):
+    p = topic(tmp_path); ws = ['--workspace', str(p), '--case', 'a']
+    def run(*a):
+        out = cli(*a, *ws); assert out.returncode == 0, out.stderr
+        return out.stdout.splitlines()[-1]
+    L = s.LINES
+    assert run('open', '--kind', 'prediction', '--question', 'q', '--position', 'p', '--prediction', '3%', '--confidence', '70') == L['predict']
+    assert run('reveal', '--round', 'R-001', '--result', 'r', '--source', SRC, '--source', SRC, '--url', URL, '--url', URL) == L['reveal']
+    assert run('close', '--round', 'R-001', '--decision', 'change', '--reason', 'x') == L['record']
+    assert run('open', '--kind', 'prediction', '--question', 'q', '--position', 'p') == L['declined']
+    assert run('reveal', '--round', 'R-002', '--result', 'r', '--source', SRC) == L['declined']
+    assert run('open', '--kind', 'gate', '--question', 'q', '--position', 'p', '--stop-condition', 's') == L['gate']
+    assert run('reveal', '--round', 'R-003', '--result', 'r', '--source', SRC) == L['decide']
+    assert run('decline-gate', '--reason', 'decided') == L['record']
+    assert run('commit', '--action', 'a', '--due', '2027-01-15', '--stop-if', 's', '--method', 'other') == L['record']
+    assert run('resolve', '--commitment', 'C-001', '--outcome', 'done', '--observed', 'o') == L['record']
+    assert s.read_log(p, 'a')['rounds'][0]['urls'] == [URL]
+    assert L['declined'] == 'Reveal the result and its meaning. No comparison is possible; do not press.'
+
+
+def test_cli_resolves_an_umbrella_workspace(tmp_path):
+    from scripts import subprojects
+    root = tmp_path / 'umb'; subprojects.initialize(root, 'T')
+    biz = subprojects.start(root, 'business', 'T')
+    biz = Path(biz) if not isinstance(biz, Path) else biz
+    c.add_case(biz, 'a', 'A')
+    out = cli('open', '--workspace', str(root), '--case', 'a', '--kind', 'prediction', '--question', 'q', '--position', 'p')
+    assert out.returncode == 0, out.stderr
+    assert (biz / 'cases/a/sparring-log.json').is_file()
 @pytest.mark.parametrize('bad', ['/etc/passwd', 'market_research/../project-manifest.json', 'market_research',
                                  'project-manifest.json', 'cases/b/x.json', 'market_research/empty.json',
                                  'market_research/zero.json', 'market_research/out.json', '  '])
