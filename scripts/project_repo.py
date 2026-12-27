@@ -56,32 +56,6 @@ def redact_url(url: str) -> str:
     return _clean_url(url) if re.match(r'[A-Za-z][A-Za-z0-9+.-]*://', url) else url
 
 
-def scrub(project: Path, text: str) -> str:
-    """redact(), plus every credential piece of the project's own remotes, wherever it appears."""
-    text = redact(text)
-    try:
-        urls = _run(Path(project), 'config', '--get-regexp', r'^remote\..*\.url$', check=False).stdout.splitlines()
-    except RuntimeError:
-        return text
-    pieces = set()
-    for line in urls:
-        url = line.split(None, 1)[-1]
-        if '://' not in url:
-            continue
-        rest = url.split('://', 1)[1]
-        cut = re.search(r'[?#]', rest)
-        head = rest[:cut.start()] if cut else rest
-        if '@' in head:
-            userinfo = head.rsplit('@', 1)[0]
-            pieces.update([userinfo, *userinfo.replace(':', ' ').split()])
-        if cut:
-            query = rest[cut.start():]
-            pieces.update([query, *re.split(r'[?#&=\s]+', query)])
-    for piece in sorted((p for p in pieces if len(p) > 1), key=len, reverse=True):
-        text = text.replace(piece, '[redacted]')
-    return text
-
-
 def zeroed(path: Path) -> bool:
     """True for a non-empty regular file containing only NUL bytes."""
     path = Path(path)
@@ -174,7 +148,7 @@ def _run(cwd: Path, *args: str, timeout: float = 60, check: bool = True, inp: st
     _signal_group(proc, signal.SIGKILL)  # nothing may outlive the call
     done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     if check and done.returncode:
-        raise RuntimeError(scrub(cwd, err.strip() or out.strip()))
+        raise RuntimeError(redact(err.strip() or out.strip()))
     return done
 
 
@@ -396,6 +370,26 @@ def secrets_in_history(project: Path) -> list[str]:
     return sorted({n for n in out.split('\0') if n and _is_secret_path(n)})
 
 
+PUSH_REASONS = [
+    ('file too large for the server', ('413', 'too large', 'file size limit', 'exceeds')),
+    ('could not reach the server', ('could not resolve host', 'could not connect', 'connection refused', 'connection timed out',
+                                    'network is unreachable', 'failed to connect', 'unable to connect')),
+    ('login needed or refused', ('authentication failed', 'permission denied', 'could not read username',
+                                 'could not read password', 'terminal prompts disabled', 'invalid username', ' 401', ' 403')),
+    ('repository not found', ('not found', 'does not appear to be a git repository', ' 404')),
+    ('rejected because the remote has newer commits', ('rejected', 'non-fast-forward', 'fetch first')),
+]
+
+
+def push_reason(returncode: int, stderr: str) -> str:
+    """A fixed reason in our own words; nothing from git's text or from a URL is returned."""
+    text = stderr.lower()
+    for reason, needles in PUSH_REASONS:
+        if any(n in text for n in needles):
+            return reason
+    return f'git push failed (exit {returncode}); run git push in the project folder to see why'
+
+
 def push(project: Path, timeout: float = 10) -> str:
     project = _verify(project)
     if not autopush(project):
@@ -408,10 +402,9 @@ def push(project: Path, timeout: float = 10) -> str:
             return 'failed: history contains secret files (' + ', '.join(leaked[:5]) + '); not pushing. The project history holds them and is never rewritten; deal with that first (names only shown)'
         proc = _run(project, 'push', 'origin', 'HEAD', timeout=timeout, check=False)
     except RuntimeError as exc:
-        return f'failed: {redact(str(exc))}'
+        return 'failed: timed out' if 'timed out' in str(exc) else 'failed: could not run git'
     if proc.returncode:
-        lines = scrub(project, proc.stderr).strip().splitlines()
-        return 'failed: ' + (lines[-1] if lines else f'exit {proc.returncode}')
+        return 'failed: ' + push_reason(proc.returncode, proc.stderr)
     return 'pushed'
 
 

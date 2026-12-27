@@ -737,9 +737,125 @@ def test_stored_remote_with_a_space_in_the_password_is_fully_redacted(tmp_path):
     assert 'SECRET' not in project_repo.status_line(p)
 
 
-def test_free_text_hides_own_remote_credentials_but_keeps_other_words(repo):
-    git(repo, 'remote', 'add', 'origin', 'https://u:p SECRET@h.invalid/r')
-    text = "fatal: unable to access 'https://u:p SECRET@h.invalid/r/': refused by SECRET policy words"
-    out = project_repo.scrub(repo, text)
-    assert 'SECRET' not in out and 'p SECRET' not in out
-    assert out.startswith('fatal: unable to access') and 'policy words' in out
+# ---- review round 5: push reports fixed reasons, never git's own text ------
+import socket  # noqa: E402
+
+MARKERS = ('SECRET', 'p%40', 'http://', 'fatal')
+
+
+def http_server(status):
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(status)
+            if status == 401:
+                self.send_header('WWW-Authenticate', 'Basic realm="x"')
+            self.end_headers()
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+    server = HTTPServer(('127.0.0.1', 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def with_remote(repo, url, pushurl=None):
+    git(repo, 'remote', 'add', 'origin', url)
+    if pushurl:
+        git(repo, 'config', 'remote.origin.pushurl', pushurl)
+    git(repo, 'config', 'strategist.autopush', 'true')
+
+
+def creds(port):
+    url = f'http://u:p%40SECRET@127.0.0.1:{port}/r.git'
+    return url, url.replace('u:p%40SECRET', 'v:q%2FSECRET')
+
+
+@pytest.mark.parametrize('status, reason', [(401, 'login needed or refused'), (404, 'repository not found')])
+def test_push_reason_from_loopback_server_hides_url_and_git_text(repo, status, reason):
+    server = http_server(status)
+    try:
+        url, pushurl = creds(server.server_port)
+        with_remote(repo, url, pushurl)
+        result = push(repo, timeout=8)
+    finally:
+        server.shutdown()
+    assert result == f'failed: {reason}', result
+    assert not [m for m in MARKERS if m in result]
+
+
+def test_push_reason_cannot_reach_server(repo):
+    url, pushurl = creds(1)
+    with_remote(repo, url, pushurl)
+    result = push(repo, timeout=8)
+    assert result == 'failed: could not reach the server' and not [m for m in MARKERS if m in result]
+
+
+def test_push_reason_timed_out(repo):
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    sock.listen(5)
+    try:
+        url, pushurl = creds(sock.getsockname()[1])
+        with_remote(repo, url, pushurl)
+        result = push(repo, timeout=2)
+    finally:
+        sock.close()
+    assert result == 'failed: timed out'
+
+
+def test_push_reason_remote_has_newer_commits(repo, tmp_path):
+    bare = tmp_path / 'bare.git'
+    git(tmp_path, 'init', '-q', '--bare', str(bare))
+    with_remote(repo, str(bare))
+    assert push(repo) == 'pushed'
+    other = tmp_path / 'other'
+    git(tmp_path, 'clone', '-q', '-b', 'main', str(bare), str(other))
+    (other / 'o.md').write_text('o')
+    git(other, 'add', 'o.md')
+    git(other, '-c', 'user.name=o', '-c', 'user.email=o@example.invalid', 'commit', '-qm', 'o')
+    git(other, 'push', '-q', 'origin', 'HEAD')
+    (repo / 'm.md').write_text('m')
+    save(repo, 'm')
+    assert push(repo) == 'failed: rejected because the remote has newer commits'
+
+
+@pytest.mark.parametrize('stderr, reason', [
+    ('fatal: unable to access: Could not resolve host: x', 'could not reach the server'),
+    ('fatal: Authentication failed for', 'login needed or refused'),
+    ('git@x: Permission denied (publickey).', 'login needed or refused'),
+    ("fatal: repository 'x' not found", 'repository not found'),
+    (' ! [rejected] main -> main (fetch first)', 'rejected because the remote has newer commits'),
+    ('error: RPC failed; HTTP 413 curl 22 The requested URL returned error: 413', 'file too large for the server'),
+    ('remote: error: File big.bin is 120.00 MB; this exceeds the file size limit', 'file too large for the server'),
+    ('something unexpected SECRET', 'git push failed (exit 7); run git push in the project folder to see why'),
+])
+def test_push_reason_mapping_table(stderr, reason):
+    out = project_repo.push_reason(7, stderr)
+    assert out == reason and 'SECRET' not in out
+
+
+def test_secret_markers_never_reach_the_hook_output(repo):
+    server = http_server(401)
+    try:
+        url, pushurl = creds(server.server_port)
+        with_remote(repo, url, pushurl)
+        text = session_start_text(repo)
+    finally:
+        server.shutdown()
+    assert 'demo: push failed: login needed or refused' in text
+    assert 'SECRET' not in text and 'p%40' not in text
+
+
+def test_local_error_keeps_its_path_when_remote_user_is_git(repo):
+    git(repo, 'remote', 'add', 'origin', 'git@github.invalid:org/r.git')
+    (repo / '.git/index.lock').write_text('')
+    (repo / 'n.md').write_text('n')
+    with pytest.raises(RuntimeError, match=r'\.git/index\.lock'):
+        save(repo, 'x')
+
+
+def test_push_with_a_malformed_spaced_pushurl_gives_the_generic_reason(repo):
+    with_remote(repo, 'http://127.0.0.1:1/r.git', 'http://u:p SECRET@127.0.0.1:1/r.git')
+    result = push(repo, timeout=8)
+    assert result.startswith('failed: ') and 'SECRET' not in result and 'http' not in result
