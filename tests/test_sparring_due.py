@@ -163,7 +163,7 @@ def test_settings_register_the_hook_after_project_save():
     entries = settings['hooks']['SessionStart']
     assert entries[0]['matcher'] == 'compact'
     mine = [e for e in entries if 'sparring_due.py' in e['hooks'][0]['command']]
-    assert len(mine) == 1 and mine[0]['matcher'] == 'startup|resume' and mine[0]['hooks'][0]['timeout'] == 15
+    assert len(mine) == 1 and mine[0]['matcher'] == 'startup|resume|clear' and mine[0]['hooks'][0]['timeout'] == 15
     assert entries.index(mine[0]) > next(i for i, e in enumerate(entries) if 'project_save.py' in e['hooks'][0]['command'])
 
 

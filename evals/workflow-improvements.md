@@ -16,6 +16,80 @@ Single shared record for failures, problems and improvement candidates across th
 
 ## Review queue
 
+### WF-057 — Setup check fails where system Python has no pytest
+
+- Priority/status: P3/open. First/last observed: 2026-12-27. Owner: Evaluation tooling.
+- Observed: `python3 scripts/evaluate.py check` reports FAIL on a machine whose system Python has no pytest, because `scripts/validate_setup.sh` runs `python3 -m pytest`. The same suite passes through `uv`.
+- Expected behavior and impact: a missing test tool should be named as such. A permanent false FAIL teaches people to ignore the check.
+- Cause: confirmed; `scripts/validate_setup.sh:187` assumes pytest on system Python.
+- Next action: use `uv run` with the requirements files when system Python has no pytest, else report the check as not run.
+- Resolution/history: 2026-12-27 logged.
+
+### WF-056 — Improvement log missed findings and table rows
+
+- Priority/status: P2/resolved. First/last observed: 2026-12-27. Owner: Skill maintenance.
+- Observed: findings of the 2026-12-27 work were only in untracked notes; eight entries (WF-013, WF-019 to WF-022, WF-025, WF-026, WF-029) had no table row, among them the open P1 entry WF-025; WF-011 had two different statuses; `AGENTS.md` asked only for failures.
+- Expected behavior and impact: one complete log. A review that reads the table would have missed an open P1.
+- Cause: confirmed; nothing compared entries with the table.
+- Resolution/history: 2026-12-27 rows and entries added, `AGENTS.md` now asks for failures, friction and ideas before handoff, and `tests/test_improvement_log.py` fails when table and entries disagree. Remaining limit: no check can tell that a finding was never logged.
+
+### WF-055 — Small review findings left open after the sparring-partner work
+
+- Priority/status: P3/deferred. First/last observed: 2026-12-27. Owner: Skill and tooling maintenance. Resume when related code is touched or one of these is met in use.
+- Observed in reviews; none loses or exposes data by itself:
+  - Project repositories: `GIT_SSH_COMMAND` overrides a repository's own ssh command, so a second account needs an ssh host alias or HTTPS; `linked-repos.json` records commit `HEAD` for a nested repository without commits; `status` lists a leftover `.new-repository-*` folder; an unwritable `.git` is reported only at the next session; a workspace directly under `projects/_archive` is not refused by every command; push at every session start may prove too frequent.
+  - Sparring log quoting: addresses in CSV rows, JSON keys, Markdown-escaped or emphasised text, or directly followed by some punctuation are rejected; an address inside a longer one can be accepted after a comma; a renamed copy of a scaffold file is accepted as evidence; whether the `--url` check is worth keeping should be decided after live use.
+  - Sparring command line: a non-integer `--confidence` prints a long usage text; the positional command has no help; `selection decision conflict` does not say that a new `--decision-id` is needed.
+  - Sparring protocol: no rule for a founder who already holds the result and invites a guess, or for the order of reframing and heading when both apply.
+  - Reminders: a retired case with an unreadable folder is still listed; links to logs or case folders are followed.
+  - Smoke test: a second import does not advance a known person's stage; `responded` counts clicks as well as signups; one budget approval can serve a replacement card for another test; JSON signup exports inside a project are not ignored, and an export already tracked stays tracked.
+  - Tests: push timeout, `status` command and `pending.json` under `business/` have thin coverage.
+- Expected behavior and impact: minor friction or unclear messages. The two smoke-test points on counting and JSON exports matter first once real signups arrive.
+- Next action: before the first smoke test with real people, fix the JSON export and `responded` points; take the rest when nearby code changes.
+- Resolution/history: 2026-12-27 moved here from local working notes.
+
+### WF-054 — Starting the same new project twice at once made one command fail
+
+- Priority/status: P3/resolved. First/last observed: 2026-12-27. Owner: Workspace tooling.
+- Observed: three simultaneous `scripts/evidence_scout/init_project.py` runs for one new project failed with `publication revision conflict`, `pending publication` or `unmanaged root content exists`. Reproduced in a scratch copy in 4 of 5 rounds.
+- Expected behavior and impact: all commands succeed and share one project. No data was lost, but parallel agents saw a false error.
+- Cause: confirmed; creation takes several steps, and the lock covered each step rather than the whole.
+- Resolution/history: 2026-12-27 `project_repo.creation_lock` lets one command at a time create a project. Tests in `tests/test_project_repo.py` start three commands at once. Remaining limit: two brand commands that build the same brand at the same moment are serialized only while the project is created.
+
+### WF-053 — No reminder of due commitments after /clear
+
+- Priority/status: P3/resolved. First/last observed: 2026-12-27. Owner: Claude Code hooks.
+- Observed: the reminder hook ran only for the session start sources `startup` and `resume`.
+- Expected behavior and impact: a conversation restarted with `/clear` also shows commitments that are due; otherwise they are missed until the next start.
+- Cause: confirmed; the matcher in `.claude/settings.json` lacked `clear`.
+- Resolution/history: 2026-12-27 matcher is `startup|resume|clear`, pinned by `tests/test_sparring_due.py`. Not yet seen in a live `/clear`.
+
+### WF-052 — Project saving committed key and login files
+
+- Priority/status: P1/resolved. First/last observed: 2026-12-27. Owner: Project repository tooling.
+- Observed: only `.env*` and `.secrets` counted as secrets. A synthetic `id_rsa`, `server.pem` or `credentials.json` in a project folder would have been committed and, with autopush on, pushed. No real case is known.
+- Expected behavior and impact: private keys and login files never enter a project repository.
+- Cause: confirmed; the name list in `scripts/project_repo.py` was too short.
+- Resolution/history: 2026-12-27 the list now covers SSH private keys, `*.pem`, `*.p12`, `*.pfx`, `*.ppk`, `credentials.json`, `.netrc` and `.git-credentials`; they are ignored, removed from the index and block a push when already in the history. Tests in `tests/test_project_repo.py`. Remaining limits: names only, contents are not scanned; `*.key` is still saved because Keynote presentations use that ending; a public certificate named `*.pem` is not saved.
+
+### WF-051 — Pushing a project repository to GitHub is untested
+
+- Priority/status: P2/open. First/last observed: 2026-12-27. Owner: Project repository tooling.
+- Observed: `scripts/project_repo.py` push is tested only against local remotes. No project has a private remote yet, so every project exists on one computer only.
+- Expected behavior and impact: with autopush on, each session start and end leaves a copy on GitHub. Login, permission and size-limit failures of the real server are unproven, and a disk loss would lose projects.
+- Cause: confirmed; creating a remote needs the founder's login and approval.
+- Next action: with the first real project, create one private remote, push once, confirm it arrived, then turn autopush on (`references/workspace-lifecycle.md`).
+- Resolution/history: 2026-12-27 logged.
+
+### WF-050 — Sparring, smoke-test and reminder behaviour not checked in a live conversation
+
+- Priority/status: P2/open. First/last observed: 2026-12-27. Owner: Skill maintenance and evaluation.
+- Observed: the sparring log, argued/declined round, commitment reminders and the smoke-test-first path (merge `67cbde9`) pass their automated tests, and evaluation cases d14-d17 exist in `evals/local-evaluation.json`, but no live model trial has run on them. The founder also gets a permission prompt for `scripts/sparring.py`, because no allow rule covers it.
+- Expected behavior and impact: the agent pushes back, records predictions and follows up commitments in a real conversation. Until a trial runs, only the scripts are proven, not the behaviour. Related: WF-037, WF-049.
+- Cause: confirmed; billed model trials need the founder's approval.
+- Next action: after approval, run d14 once on the current arm with a $2 cap to learn the real cost, then d14-d17 on both arms with blinded judges and human checks for d16 and d17. The founder can add the allow rule in the settings.
+- Resolution/history: 2026-12-27 logged.
+
 ### WF-048 — Live Surelius run exposed silent coverage loss in collection and landscape tools
 
 - Priority/status: P2/open, one part resolved. First/last observed: 2026-11-08. Owner: Evidence scout and competitor research scripts.
@@ -312,6 +386,14 @@ Single shared record for failures, problems and improvement candidates across th
 
 | ID | Priority | Status | Area | Issue |
 | --- | --- | --- | --- | --- |
+| WF-057 | P3 | open | Setup check | Setup check fails where system Python has no pytest |
+| WF-056 | P2 | resolved | Improvement log | Improvement log missed findings and table rows |
+| WF-055 | P3 | deferred | Project repositories / sparring | Small review findings left open after the sparring-partner work |
+| WF-054 | P3 | resolved | Project creation | Starting the same new project twice at once made one command fail |
+| WF-053 | P3 | resolved | Commitment reminders | No reminder of due commitments after /clear |
+| WF-052 | P1 | resolved | Project repositories | Project saving committed key and login files |
+| WF-051 | P2 | open | Project repositories | Pushing a project repository to GitHub is untested |
+| WF-050 | P2 | open | Sparring / smoke test | Sparring, smoke-test and reminder behaviour not checked in a live conversation |
 | WF-048 | P2 | open | Research collection | Live Surelius run exposed silent coverage loss in collection and landscape tools |
 | WF-049 | P2 | open | Skills / evaluation | Instructions show no uplift over plain Claude on sparring cases; four behaviours score 0 in both arms |
 | WF-047 | P2 | open | Competitor analysis | Deep competitor analysis loses all progress if interrupted |
@@ -332,9 +414,16 @@ Single shared record for failures, problems and improvement candidates across th
 | WF-032 | P3 | resolved | Harness | Host-write audit flagged concurrent-session writes |
 | WF-031 | P2 | resolved | Harness | Feeder ignored gate-override requests phrased as option lists |
 | WF-030 | P2 | resolved | Harness | Acceptance harness summed cumulative session cost |
+| WF-029 | P3 | resolved | SEO/SERP research | Default Serper search hides ads and most SERP features |
 | WF-028 | P1 | open | Reddit API | Public Data API sunset breaks reddit and Dialog MCP lanes |
 | WF-027 | P2 | resolved | Website SEO launch | Production host canonicals unverified; no Search Console owner handoff |
+| WF-026 | P2 | resolved | Website images | Website references and supplied-photo modes lacked a shared workflow |
+| WF-025 | P1 | open | Website analytics | Analytics stubs miss real-provider consent and automatic-event behavior |
 | WF-023 | P2 | in_progress | Visa-check email | Raw JSON email and unclear successful-send state |
+| WF-022 | P2 | resolved | Website contact form | Real contact-form browser checks caught locale hydration and invisible-validation defects |
+| WF-021 | P2 | resolved | Regional availability | A new follow-up category conflicted with the wizard-name constraint |
+| WF-020 | P2 | resolved | Stripe checkout | Mocked checkout checks missed a Stripe API enum change |
+| WF-019 | P2 | resolved | Website motion | Pre-hydration motion bootstrap mutates the root class |
 | WF-024 | P2 | resolved | Validation loop | Modules shared no checked state; experiments and truthfulness were unenforced |
 | WF-001 | P1 | resolved | Placement evidence | Inert template anchor incorrectly completes a placement |
 | WF-002 | P1 | resolved | Capture privacy | Rejected sensitive URL retained in failure record |
@@ -348,6 +437,7 @@ Single shared record for failures, problems and improvement candidates across th
 | WF-010 | P1 | resolved | Non-video contracts | Retry, preservation and audience gaps fixed |
 | WF-011 | P3 | in_progress | Model evaluation | `--bare` blocked OAuth in live trials; fixed 2026-11-13, pilot ran, quality still ungraded |
 | WF-012 | P2 | resolved | SEO audit | Equivalent root canonical URLs produce a false failure |
+| WF-013 | P2 | resolved | Evaluation ownership | Repository-local evaluation ownership |
 | WF-014 | P2 | resolved | Skill imports | Copied app-specific skills bypass catalog and context boundaries |
 | WF-015 | P2 | resolved | Website QA | Passing contract tests miss checker and offer-scope inconsistencies |
 | WF-016 | P2 | resolved | Website lifecycle | Link maintenance and privacy design lacked reusable implementation guidance |
@@ -490,7 +580,7 @@ Single shared record for failures, problems and improvement candidates across th
 
 ### WF-011 — Live workflow evaluation authentication failure
 
-- Priority/status: P3/open. First/last observed: 2026-10-11. Owner: local Claude runtime maintainer.
+- Priority/status: P3/in_progress. First/last observed: 2026-10-11. Owner: local Claude runtime maintainer.
 - Observed: five development current-arm trials exited before inference with expired OAuth session that could not refresh; zero output tokens. No quality score produced. Cause: reported authentication failure; no provider diagnosis attempted.
 - Impact/next action: authenticate the selected runtime and rerun both arms, then inspect outputs/traces; keep held-out work separate and run operator usability independently.
 - Evidence: `evals/non-video/README.md`, implementation receipt. Closure pending successful inference and output review.

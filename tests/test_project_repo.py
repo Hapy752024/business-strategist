@@ -1214,6 +1214,62 @@ def test_simultaneous_starts_of_a_new_project_always_leave_one_repository(tmp_pa
     assert not [p.name for p in (tmp_path / 'projects').iterdir() if p.name.startswith('.')]
 
 
+@pytest.mark.parametrize('command', ['scripts/subprojects.py', 'scripts/evidence_scout/init_project.py', 'scripts/project_workspace.py'])
+def test_simultaneous_starts_of_the_same_new_project_all_succeed(tmp_path, command):
+    for name in ('scripts', 'schemas', 'config', 'templates'):
+        shutil.copytree(ROOT / name, tmp_path / name, ignore=shutil.ignore_patterns('__pycache__', 'node_modules'))  # never links
+    script = tmp_path / command
+    assert script.resolve().is_relative_to(tmp_path.resolve()) and not script.is_symlink()
+    for n in range(5):
+        folder = tmp_path / f'projects/p{n}'
+        args = {'subprojects.py': ['--workspace', str(folder), '--start'],
+                'init_project.py': ['--project', 'Demo', '--workspace', str(folder)],
+                'project_workspace.py': ['create', f'p{n}']}[script.name]
+        last = ['marketing', 'branding', 'business'] if script.name == 'subprojects.py' else [None] * 3
+        starts = [subprocess.Popen([sys.executable, str(script), *args, *([kind] if kind else [])], cwd=tmp_path,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for kind in last]
+        errors = [s.communicate(timeout=60)[1] for s in starts]
+        assert [s.returncode for s in starts] == [0, 0, 0], errors
+        assert (folder / '.git/HEAD').is_file() and (folder / 'project-manifest.json').is_file(), errors
+
+
+def test_a_failed_creation_releases_the_lock_and_makes_no_repository(tmp_path):
+    folder = tmp_path / 'projects/demo'
+    with pytest.raises(ValueError, match='stop'):
+        with project_repo.creating(folder, tmp_path):
+            folder.mkdir()
+            raise ValueError('stop')
+    assert not (folder / '.git').exists()
+    with project_repo.creating(folder, tmp_path):
+        (folder / 'a.md').write_text('a')
+    assert tracked(folder) == ['.gitignore', 'a.md'] and [p.name for p in folder.parent.iterdir()] == ['demo']
+
+
+KEY_FILES = ['id_rsa', 'id_ed25519', 'server.pem', 'SERVER.PEM', 'cert.p12', 'cert.pfx', 'login.ppk', 'credentials.json', '.netrc', '.git-credentials']
+
+
+def test_key_and_login_files_are_never_saved_but_similar_names_are(repo):
+    (repo / 'app').mkdir(exist_ok=True)
+    kept = ['id_rsa.pub', 'pitch.key', 'credentials.json.md', 'my-credentials.json', 'pem.md']
+    for name in KEY_FILES + kept:
+        (repo / 'app' / name).write_text('x')
+    git(repo, 'add', '-f', 'app/server.pem')
+    project_repo.save(repo, 'keys')
+    saved = [f.removeprefix('app/') for f in tracked(repo) if f.startswith('app/')]
+    assert not set(KEY_FILES) & set(saved) and set(kept) <= set(saved)
+    assert project_repo.exposed_secrets(repo) == []  # the ignore rules cover every name
+    assert (repo / 'app/server.pem').read_text() == 'x'
+
+
+@pytest.mark.parametrize('name', ['id_rsa', 'app/credentials.json'])
+def test_a_key_file_in_the_history_stops_the_push(repo, name):
+    (repo / name).parent.mkdir(exist_ok=True)
+    (repo / name).write_text('x')
+    git(repo, 'add', '-f', name)
+    git(repo, 'commit', '-q', '-m', 'oops')
+    assert project_repo.secrets_in_history(repo) == [name]
+
+
 def test_processes_that_make_the_repository_at_the_same_moment_leave_one(tmp_path):
     code = ('import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import project_repo as p\n'
             'time.sleep(max(0, float(sys.argv[3]) - time.time())); p.ensure_repository(Path(sys.argv[2]))')

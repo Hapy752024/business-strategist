@@ -102,9 +102,8 @@ def main() -> int:
     candidate = Path(args.workspace) if args.workspace else ROOT / 'projects' / slugify(args.topic)
     if args.case and ((candidate / cases.PROJECT).exists() or (candidate / 'market_research/manifest.json').exists()):
         cases.read_project(candidate)
-    created = project_repo.new_project(ROOT / candidate.expanduser())
-    workspace = create_topic_workspace(args.topic, args.workspace, args.customer_segment)
-    project_repo.ensure_repository(created)
+    with project_repo.creating(ROOT / candidate.expanduser()):
+        workspace = create_topic_workspace(args.topic, args.workspace, args.customer_segment)
     modern = cases.locate(workspace)
     if modern:
         run_dir, workspace = resolve_run_dir(topic=args.topic, workspace_arg=str(workspace), case_id=args.case,

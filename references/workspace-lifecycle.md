@@ -143,7 +143,7 @@ One-time setup in this repository: `git config strategist.projectName "Your Name
 
 Per project, with the user's approval: create a private remote, `git remote add origin <url>`, confirm it is private, run `git config strategist.autopush true`, push once and confirm it arrived. Until then each session start says `<slug> has no copy outside this computer`: local commits are history, not backup.
 
-A hook saves changed projects at session start and end and pushes where autopush is on. It refuses zeroed or over-50 MB files and names them at the next start. `python3 scripts/project_repo.py check` finds zeroed files; `status` lists each project.
+A hook saves changed projects at session start and end and pushes where autopush is on. It skips secrets and refuses zeroed or over-50 MB files, naming them at the next start. `scripts/project_repo.py check` finds zeroed files; `status` lists each project.
 
 ## Project Workspace Cleanup
 

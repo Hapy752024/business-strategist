@@ -28,15 +28,14 @@ def main() -> int:
     args = parser.parse_args()
     candidate = Path(args.workspace) if args.workspace else ROOT / 'projects' / slugify(args.project)
     from subprojects import business, is_umbrella
-    if is_umbrella(candidate):
-        candidate = business(candidate)
-    if args.case and ((candidate / cases.PROJECT).exists() or (candidate / RESEARCH_MANIFEST_REL).exists()):
-        cases.read_project(candidate)  # reject legacy case requests before any writes
-    created = project_repo.new_project(ROOT / candidate.expanduser(), ROOT)
-    workspace = create_project_workspace(args.project, args.workspace, args.customer_segment)
-    if args.case:
-        cases.add_case(workspace, args.case, args.customer_segment or args.case)
-    project_repo.ensure_repository(created)
+    with project_repo.creating(ROOT / candidate.expanduser(), ROOT):
+        if is_umbrella(candidate):
+            candidate = business(candidate)
+        if args.case and ((candidate / cases.PROJECT).exists() or (candidate / RESEARCH_MANIFEST_REL).exists()):
+            cases.read_project(candidate)  # reject legacy case requests before any writes
+        workspace = create_project_workspace(args.project, args.workspace, args.customer_segment)
+        if args.case:
+            cases.add_case(workspace, args.case, args.customer_segment or args.case)
     controller = workspace / "project-manifest.json"
     print(
         json.dumps(
