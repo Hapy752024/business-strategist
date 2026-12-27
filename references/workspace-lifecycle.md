@@ -135,6 +135,16 @@ To resume:
 4. If `gate_result` is `fail`, re-attempt the current stage with adjusted parameters.
 5. If `gate_result` is `not_run`, start from that stage.
 
+## Project Repositories
+
+Each `projects/<slug>/` is its own private git repository (`projects/` stays ignored by this public one). New projects get one; `scripts/project_repo.py` saves, checks and pushes. The website keeps its own repository for Vercel: the project repository ignores it and records its path, remote (no credentials) and commit in `linked-repos.json`.
+
+One-time setup in this repository: `git config strategist.projectName "Your Name"` and `git config strategist.projectEmail you@example.com`.
+
+Per project, with the user's approval: create a private remote, `git remote add origin <url>`, confirm it is private, run `git config strategist.autopush true`, push once and confirm it arrived. Until then each session start says `<slug> has no copy outside this computer`: local commits are history, not backup.
+
+A hook saves changed projects at session start and end and pushes where autopush is on. It refuses zeroed or over-50 MB files and names them at the next start. `python3 scripts/project_repo.py check` finds zeroed files; `status` lists each project.
+
 ## Project Workspace Cleanup
 
 If the user explicitly says to start fresh and discard existing work, ask for confirmation before deleting anything. Never delete a workspace silently.

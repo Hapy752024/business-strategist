@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import hashlib
 import sys
+from datetime import date
 from pathlib import Path
 
 try:
@@ -153,6 +154,8 @@ def check_dispatch(event: dict) -> dict:
         checkpoint['compact_summary'] = ''
         write_state(checkpoint_path, checkpoint)
     context = 'Route checked against current policy: ' + json.dumps(packet, sort_keys=True)
+    extra = sparring_text(packet)
+    context += '\n' + extra if extra else ''
     if expansion:
         return {'additionalContext': context}
     output = {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': context}}
@@ -160,6 +163,28 @@ def check_dispatch(event: dict) -> dict:
     output['hookSpecificOutput']['updatedInput'] = {**tool_input, 'args': task}
     # No permissionDecision=allow: normal permission checks still run.
     return output
+
+
+def sparring_text(packet: dict, today: date | None = None) -> str:
+    """One line of sparring status for the case the router resolved; '' without one. Never raises, never locks."""
+    context = packet.get('case_context')
+    case_id = context.get('case_id') if isinstance(context, dict) else ''
+    if not case_id or not isinstance(case_id, str):
+        return ''
+    head = f'Sparring for case {case_id}: '
+    try:
+        from scripts import sparring
+        log = sparring.load_log(Path(context['project_root']) / 'cases' / case_id / sparring.LOG, case_id)
+        today = today or date.today()
+        gates = [r['status'] for r in log['rounds'] if r['kind'] == 'gate']
+        rounds = (sum(r['kind'] == 'prediction' and r['status'] == 'open' for r in log['rounds'])
+                  + (bool(gates) and gates[-1] in ('open', 'revealed')))  # a newer gate round settles the earlier ones
+        due = sum(c['status'] == 'open' and date.fromisoformat(c['due']) <= today for c in log['commitments'])
+    except Exception:
+        return head + 'the sparring log is unreadable, so counts are unknown. Tell the founder; dispatch continues.'
+    return (head + f'{rounds} open round{"" if rounds == 1 else "s"}, {due} due commitment{"" if due == 1 else "s"}. '
+            'Search the web before asking or judging, and save the output under market_research/. '
+            'Record predictions and arguments with scripts/sparring.py; reveal needs those saved files.')
 
 
 def cwd_workspace(event: dict) -> str:

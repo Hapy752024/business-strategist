@@ -79,3 +79,20 @@ def test_agents_md_keeps_blunt_rule_essentials():
     assert 'Challenge by default' in text and "I don't know" in text
     assert "never validate without evidence" in text
     assert "never validate the founder's idea." not in text
+
+
+def test_protocol_connects_sparring_log_and_smoke_test():
+    protocol = (ROOT / '.agents/skills/idea-grill/references/sparring-protocol.md').read_text()
+    for phrase in ('sparring.py open', 'sparring.py commit', 'only for a registered case', 'smoke test', 'Search before asking or judging',
+                   'interviews with its responders', 'When the founder accepts', 'Pushback without new evidence', 'then `reveal`'):
+        assert phrase in protocol, phrase
+    assert protocol.index('sparring.py open') < protocol.index('You predicted X')
+    assert 'if every buyer can be listed, direct conversations instead' in protocol
+    assert 'No unseen result means' not in protocol  # trimmed: the rule 2 trigger already says it
+
+
+def test_rules_removed_from_protocol_stay_in_agents_md():
+    agents = (ROOT / 'AGENTS.md').read_text()
+    for phrase in ('Challenge by default; never validate without evidence', "Say \"I don't know\"", 'Separate what users said or did from interpretation',
+                   'No final recommendation without a claim challenge', 'need explicit approval'):
+        assert phrase in agents, phrase

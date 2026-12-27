@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from scripts.case_outputs import run_staged, cases
+from scripts import project_repo
 
 
 STAGES = ("discovery", "naming", "research", "strategy", "voice", "logo", "colors", "typography", "imagery-style", "motion-concept", "imagery", "tokens", "motion", "components", "ui", "website", "marketing", "qa", "guidelines", "export")
@@ -127,13 +128,16 @@ def execute(args, root_override=None):
         repo = Path(__file__).resolve().parents[4]
         project_slug = module.slugify(args.project) if args.project else ""
         root = root_override or (repo / "projects" / project_slug / "branding" if project_slug else args.base_dir / module.slugify(args.name))
+        created = project_repo.new_project(root) if root_override is None else None
         if root_override is None and project_slug and args.entry_mode == 'standalone':
             from scripts import subprojects
             parent = repo / 'projects' / project_slug
             if not (parent / cases.PROJECT).exists() and not (parent / 'market_research/manifest.json').exists():
                 subprojects.start(parent, 'branding', args.name)
         if root_override is None and cases.locate_publication(root):
-            return run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode, handoff=handoff)
+            result = run_staged(root, 'brand', lambda stage: execute(args, stage), entry_mode=args.entry_mode, handoff=handoff)
+            project_repo.ensure_repository(created)
+            return result
         module.create_workspace(root)
         handoff_ref = ""
         if handoff is not None:
@@ -154,6 +158,7 @@ def execute(args, root_override=None):
                 pw.link_project(controller, track="brand", workspace=f"projects/{project_slug}/branding",
                                 active=False, standalone=args.entry_mode == 'standalone')
                 controller_ref = str(controller)
+        project_repo.ensure_repository(created)
         print(json.dumps({"workspace": str(root), "manifest": str(path), "project_manifest": controller_ref}, indent=2)); return 0
 
     root = root_override or args.project_dir.absolute()

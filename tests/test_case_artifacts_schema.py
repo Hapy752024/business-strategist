@@ -30,8 +30,8 @@ def test_library_config_valid():
     assert validate_library(load_library(ROOT)) == []
 
 
-def test_library_has_ten_seed_entries():
-    assert len(load_library(ROOT)['experiments']) == 10
+def test_library_has_eleven_entries():
+    assert len(load_library(ROOT)['experiments']) == 11
 
 
 def test_register_minimal_valid():

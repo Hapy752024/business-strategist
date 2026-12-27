@@ -162,6 +162,13 @@
         }
       }
     },
+    "purpose": {
+      "description": "Absent means decision. A learning test only recruits people to interview.",
+      "enum": [
+        "decision",
+        "learning"
+      ]
+    },
     "kill_rule": {
       "type": "string",
       "minLength": 5

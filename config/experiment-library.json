@@ -23,6 +23,24 @@
       "reference": "references/interview-recruitment.md"
     },
     {
+      "id": "responder-interview",
+      "name": "Interview with smoke-test responders",
+      "assumption_types": [
+        "desirability"
+      ],
+      "evidence_strength": "directional",
+      "cost": "low",
+      "setup_time": "days",
+      "run_time": "weeks",
+      "disclosure_rules": [
+        "No payment or incentive to participants unless the founder changes this preference.",
+        "Repeat that the offer is being evaluated and not yet available."
+      ],
+      "authorization_needed": "outreach",
+      "kit_script": "scripts/evidence_scout/build_interview_kit.py",
+      "reference": "references/smoke-test.md"
+    },
+    {
       "id": "message-smoke-test",
       "name": "Message smoke test with free signup",
       "assumption_types": [

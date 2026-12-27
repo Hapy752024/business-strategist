@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from workspace import create_topic_workspace, slugify, update_stage, resolve_run_dir, cases
+import project_repo  # workspace.py puts scripts/ on the path
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -101,7 +102,9 @@ def main() -> int:
     candidate = Path(args.workspace) if args.workspace else ROOT / 'projects' / slugify(args.topic)
     if args.case and ((candidate / cases.PROJECT).exists() or (candidate / 'market_research/manifest.json').exists()):
         cases.read_project(candidate)
+    created = project_repo.new_project(ROOT / candidate.expanduser())
     workspace = create_topic_workspace(args.topic, args.workspace, args.customer_segment)
+    project_repo.ensure_repository(created)
     modern = cases.locate(workspace)
     if modern:
         run_dir, workspace = resolve_run_dir(topic=args.topic, workspace_arg=str(workspace), case_id=args.case,

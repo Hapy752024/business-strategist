@@ -41,7 +41,7 @@ Use ranges as planning defaults, not universal truth. Set thresholds before runn
 
 ### Message/offer smoke test
 
-- Test 2–3 problem/offer variants against the same audience and conversion action.
+- Learning test (finds people to interview): one variant. Decision test: 2–3 problem/offer variants against the same audience and conversion action.
 - Use payment, booked qualified call, deposit, or completed application where ethical; disclose limitations.
 - Treat clicks and email capture as directional only.
 

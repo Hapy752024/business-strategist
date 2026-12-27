@@ -13,7 +13,7 @@ def test_kit_writes_plan_variants_and_pending_budget(tmp_path):
     assert (out / 'smoke-test-plan.md').exists()
     variants = json.loads((out / 'message-variants.json').read_text())
     assert len(variants) == 3 and all({'id', 'headline', 'promise', 'cta', 'pain_frame'} <= set(v) for v in variants)
-    budget = json.loads((out / 'budget-approval.json').read_text())
+    budget = json.loads((out / 'budget.approval.json').read_text())
     assert budget['status'] == 'pending' and budget['approved_by'] is None
     assert json.loads((out / 'responders.json').read_text()) == []
     plan = (out / 'smoke-test-plan.md').read_text()

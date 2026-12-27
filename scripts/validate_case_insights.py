@@ -79,6 +79,15 @@ def check_truthfulness(text: str, version: int) -> list[str]:
     return errors
 
 
+def _outcome(card: dict) -> str:
+    """Interpretation of a closed card; a learning test reports its responses, never proof of demand."""
+    interpretation = card['result']['interpretation']
+    if card.get('purpose') != 'learning':
+        return interpretation
+    summary = cases.response_summary(card) or 'no responses'
+    return f'learning test, {interpretation}; {summary}'
+
+
 def register_blocks(text: str, register: dict, experiments: list[dict]) -> str:
     """Insert publisher-rendered register and experiment summaries into a v3 document."""
     by_id = {e['id']: e for e in register.get('entries', [])}
@@ -88,7 +97,7 @@ def register_blocks(text: str, register: dict, experiments: list[dict]) -> str:
     text = re.sub(r'\n+(## Recommended next decisions\n)', lambda m: block + '\n' + m.group(1), text, count=1)
     closed = [x for x in experiments if x.get('status') == 'closed']
     if closed:
-        rows = [f"- {x['id']} ({x['result']['interpretation']}): {x['kill_rule']}" for x in closed]
+        rows = [f"- {x['id']} ({_outcome(x)}): {x['kill_rule']}" for x in closed]
         block = '\n\nClosed experiments:\n' + '\n'.join(rows) + '\n'
         text = re.sub(r'\n+(## ' + re.escape(CHANGE_TRIGGER) + r'\n)', lambda m: block + '\n' + m.group(1), text, count=1)
     return text

@@ -1,0 +1,37 @@
+{
+  "sources": [
+    {
+      "id": "F1",
+      "frame": "customer interview",
+      "segment": "flatshare tenant, 4 people",
+      "captured": "2026-11-02",
+      "excerpt": "Last month I spent two hours working out who owed what for broadband and heating. Then I just paid it myself and let it go."
+    },
+    {
+      "id": "F2",
+      "frame": "customer interview",
+      "segment": "flatshare tenant, 3 people",
+      "captured": "2026-11-04",
+      "excerpt": "We keep a shared spreadsheet. Whoever maintains it gets blamed when the numbers are off."
+    },
+    {
+      "id": "F3",
+      "frame": "customer interview",
+      "segment": "flatshare tenant, 5 people",
+      "captured": "2026-11-06",
+      "excerpt": "A flatmate has owed me 140 since August. I stopped asking."
+    },
+    {
+      "id": "F4",
+      "frame": "customer interview",
+      "segment": "flatshare tenant, 2 people",
+      "captured": "2026-11-09",
+      "excerpt": "I use a free split-the-bill app. It is fine, I have never thought about paying for one."
+    }
+  ],
+  "coverage": {
+    "interviews_reviewed": 4,
+    "purchases_or_deposits": "none",
+    "pricing_data": "none"
+  }
+}

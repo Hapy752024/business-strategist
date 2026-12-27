@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 import time
@@ -523,7 +524,7 @@ def migrate(root, mapping, decision_id, reason, *, fault=None):
             decision_id=decision_id, reason=reason, affected=list(mapping), fault=fault, allow_legacy=True)
 
 
-def select(root, case_id, configuration, decision_id, reason):
+def select(root, case_id, configuration, decision_id, reason, gate_round=None):
     m = read_project(root)
     if m.get('last_selection_decision_id') == decision_id:
         if (not case_id and m['selection'] is None) or (m['selection'] and m['selection']['case_id'] == case_id and m['selection']['configuration'] == configuration):
@@ -533,7 +534,14 @@ def select(root, case_id, configuration, decision_id, reason):
         resolve(root, case_id)
         if not configuration.strip():
             raise ValueError('execution configuration required')
+    used = dict(m.get('used_gate_rounds', {}))
+    if case_id and gate_round:
+        if used.get(case_id) == gate_round:
+            raise ValueError(f'gate round {gate_round} already supported a selection of {case_id}')
+        used[case_id] = gate_round
     updated = copy.deepcopy(m)
+    if used:
+        updated['used_gate_rounds'] = used
     updated['selection_generation'] += 1
     updated['last_selection_decision_id'] = decision_id
     updated['selection'] = {'case_id': case_id, 'configuration': configuration,
@@ -822,6 +830,32 @@ def check_register_ref(root, case_id, ref, pending=None):
         raise ValueError(f"register reference id {ref['id']} does not resolve in {path}")
 
 
+def _check_card_refs(root, case_id, entry, owners):
+    """Refuse references to cards changed after freezing, and a status that only learning tests decide.
+
+    ``owners`` maps a responder list to its cards; the list counts like the card itself."""
+    def cards(ref):
+        try:
+            data = load(safe(root, ref['path']))
+        except ValueError:  # JSON lines
+            data = None
+        return owners.get(ref['path'], []) + ([data] if isinstance(data, dict) and 'library_id' in data else [])
+
+    evidence, counter = entry['evidence_refs'], entry['counter_evidence_refs']
+    for card in [card for ref in evidence + counter for card in cards(ref)]:
+        if card.get('frozen_digest') and (any(key not in card for key in FROZEN_FIELDS)
+                                          or card['frozen_digest'] != frozen_digest(card)):
+            raise ValueError(f"{entry['id']}: experiment card {card.get('id')} changed after it was frozen and cannot be cited")
+
+    def learning(ref):
+        return any(card.get('purpose') == 'learning' for card in cards(ref))
+
+    deciding = {'supported': [evidence], 'refuted': [counter or evidence], 'contested': [evidence, counter]}
+    if any(side and all(map(learning, side)) for side in deciding.get(entry['status'], [])):
+        raise ValueError(f"{entry['id']}: a learning test only finds people to interview and cannot make an assumption "
+                         f"{entry['status']}; cite reviewed interviews or a decision test, with the learning test as context")
+
+
 def _riskiest(entries):
     open_entries = [e for e in entries if e['status'] in {'unknown', 'contested'}]
     return [e['id'] for e in sorted(open_entries, key=lambda e: (IMPORTANCE_RANK[e['importance']],
@@ -845,6 +879,10 @@ def _apply_register_draft(root, case_id, current, draft, owner, *, reason, histo
     if not isinstance(entries, list):
         raise ValueError('register entries must be a list')
     previous = {e['id']: e for e in current['entries']}
+    owners = {}
+    for card in experiment_cards(root, case_id):
+        if card.get('responders_ref'):
+            owners.setdefault(card['responders_ref']['path'], []).append(card)
     authored_ids = []
     stamp = now()
     nxt = []
@@ -854,6 +892,7 @@ def _apply_register_draft(root, case_id, current, draft, owner, *, reason, histo
         authored_ids.append(authored['id'])
         for ref in authored['evidence_refs'] + authored['counter_evidence_refs']:
             check_register_ref(root, case_id, ref, pending)
+        _check_card_refs(root, case_id, authored, owners)
         old = previous.get(authored['id'])
         if authored['status'] == 'refuted' and (old is None or old['status'] != 'refuted') and owner != REFUTING_MODULE:
             raise ValueError(f'only {REFUTING_MODULE} may refute an assumption')
@@ -900,6 +939,8 @@ def publish_assumptions(root, case_id, draft, decision_id, reason):
 
 
 EXPERIMENTS = 'experiments'
+SMOKE_TEST_CARDS = ('message-smoke-test', 'priced-fake-door')
+BUDGET_FILE = 'budget.approval.json'
 FROZEN_FIELDS = ('hypothesis', 'kill_rule', 'sample_plan', 'variants')
 
 
@@ -910,7 +951,9 @@ def _card_path(case_id, exp_id):
 
 
 def frozen_digest(card):
-    return digest(encoded({key: card[key] for key in FROZEN_FIELDS}).encode())
+    """Digest of the predeclared fields; ``purpose`` counts only when present, so older cards keep their digest."""
+    keys = FROZEN_FIELDS + (('purpose',) if 'purpose' in card else ())
+    return digest(encoded({key: card[key] for key in keys}).encode())
 
 
 def experiment_card(root, case_id, exp_id):
@@ -949,6 +992,54 @@ def _bind_file_ref(root, case_id, ref):
     return {'path': ref['path'], 'digest': digest(target.read_bytes())}
 
 
+def _check_budget_name(ref):
+    path = ref.get('path') if isinstance(ref, dict) else None
+    if isinstance(path, str) and Path(path).name != BUDGET_FILE:
+        raise ValueError(f'not a budget approval file: {path}; a smoke test needs a file named {BUDGET_FILE} with status approved, '
+                         'approved_by, approved_at and requested_amount')
+
+
+def budget_approval(root, case_id, ref):
+    """(re-bound reference, approval) of a smoke-test budget file that is approved; ValueError names what is wrong."""
+    try:
+        _check_budget_name(ref)
+    except ValueError as exc:
+        raise ValueError(f"{exc}; the card still points to {ref['path']}: plan a new card with `supersedes` set to this card's id "
+                         '(without `supersedes` if this card is already running) and authorization_refs naming the new file') from None
+    bound = _bind_file_ref(root, case_id, ref)
+    try:
+        approval = load(safe(root, bound['path']))
+    except ValueError:
+        approval = None
+    if not isinstance(approval, dict) or approval.get('status') != 'approved':
+        raise ValueError('authorization is not approved: ' + bound['path'])
+    missing = [key for key in ('approved_by', 'approved_at') if not isinstance(approval.get(key), str) or not approval[key].strip()]
+    amount = approval.get('requested_amount')
+    if type(amount) not in {int, float} or not 0 <= amount < float('inf'):
+        missing.append('requested_amount (a number of 0 or more)')
+    if missing:
+        raise ValueError(f"budget approval {bound['path']} lacks: {', '.join(missing)}")
+    return bound, approval
+
+
+def _approval_lines(root, case_id, card):
+    """Who approved a smoke test, when, how much and what for, to read back to the founder."""
+    lines = []
+    for ref in card['authorization_refs'] if card['library_id'] in SMOKE_TEST_CARDS else []:
+        approval = budget_approval(root, case_id, ref)[1]
+        amount = f"{approval['requested_amount']} {approval.get('currency') or ''}".rstrip()
+        lines.append(f"Budget approved by {approval['approved_by']} on {approval['approved_at']}: {amount}, "
+                     f"for: {approval.get('decision_informed') or '(not recorded)'}")
+    return lines
+
+
+def response_summary(card):
+    """Imported counts in the founder's words; clicks and signups share one stage, so neither is named alone."""
+    stages = [stage for variant in (card.get('result') or {}).get('counts', {}).values() for stage in variant.values()]
+    responded, booked = (sum(stage.get(key, 0) for stage in stages) for key in ('responded', 'booked'))
+    return f'{responded} responded (clicks and signups), {booked} booked' if responded else ''
+
+
 def _publish_case_files(root, case_id, outputs, decision_id, reason, project, cm=None):
     cm = copy.deepcopy(cm or case_manifest(root, case_id))
     cm['manifest_revision'] += 1
@@ -971,6 +1062,8 @@ def experiment_plan(root, case_id, draft, decision_id, reason):
         card = {**draft, 'status': 'planned', 'result': None}
         card['frozen_digest'] = frozen_digest(card) if all(k in card for k in FROZEN_FIELDS) else None
         _check_card(card)
+        for ref in card['authorization_refs'] if card['library_id'] in SMOKE_TEST_CARDS else []:
+            _check_budget_name(ref)
         path = _card_path(case_id, card['id'])
         if safe(root, path).exists():
             raise ValueError('experiment already exists: ' + card['id'] + '; supersede it with a new card')
@@ -1005,6 +1098,9 @@ def experiment_transition(root, case_id, exp_id, action, decision_id, reason):
                     raise ValueError('this experiment type needs an authorization reference before approval')
                 bound = []
                 for ref in card['authorization_refs']:
+                    if card['library_id'] in SMOKE_TEST_CARDS:
+                        bound.append(budget_approval(root, case_id, ref)[0])
+                        continue
                     ref = _bind_file_ref(root, case_id, ref)
                     if json.loads(safe(root, ref['path']).read_text()).get('status') != 'approved':
                         raise ValueError('authorization is not approved: ' + ref['path'])
@@ -1051,6 +1147,9 @@ def experiment_close(root, case_id, exp_id, result, decision_id, reason):
         _check_card(closed)
         if result['interpretation'] is None:
             raise ValueError('closing an experiment needs an interpretation')
+        if card.get('purpose') == 'learning' and (result['interpretation'] == 'pass' or result['assumption_updates']):
+            raise ValueError('a learning test finds people to interview and changes no assumption: close it as pivot, repeat or '
+                             'stop with empty assumption_updates; the reviewed interviews decide the assumption')
         if result['interpretation'] == 'pass' and not _meets_threshold(card, result['counts']):
             raise ValueError('pass below predeclared threshold')
         card_path = _card_path(case_id, exp_id)
@@ -1706,6 +1805,52 @@ def correct(root, case_ids, reason, decision_id, *, source_path=None):
             reason=reason, affected=sorted(targets))
 
 
+def gate_commands(workspace, case_id):
+    """Complete sparring commands (placeholders in angle brackets) for starting or declining a gate."""
+    where = f'--workspace {shlex.quote(str(workspace))} --case {shlex.quote(case_id)}'
+    return (f'python3 scripts/sparring.py open {where} --kind gate --question "<question>" --position "<position>" '
+            f'--stop-condition "<stop condition>"',
+            f'python3 scripts/sparring.py decline-gate {where} --reason "<founder reason>"')
+
+
+def _gate_note(args, shown):
+    """Check the sparring gate before select writes anything; return the sentence for the decision reason."""
+    from scripts import sparring  # sparring imports this module
+    case, round_id = args.case, args.gate_round
+    where = f'--workspace {shlex.quote(str(shown))} --case {shlex.quote(case)}'
+    opener, decliner = gate_commands(shown, case)
+    offer = f'Open a new gate with `{opener}` or decline it with `{decliner}`, then select with the round it prints.'
+    rounds = [r for r in sparring.read_log(args.workspace, case)['rounds'] if r['kind'] == 'gate']
+    latest = rounds[-1] if rounds else None
+    given = next((r for r in rounds if r['id'] == round_id), None) if round_id else None
+    if latest is None:
+        raise ValueError((f'{case} has no gate round {round_id}. ' if round_id else
+                          'Selecting a case needs an argued or declined gate round. ') + offer)
+    lead, lid = '', latest['id']
+    if round_id and given is None:
+        lead = f'{case} has no gate round {round_id}. '
+    elif given is not None and given is not latest:
+        lead = f'Gate round {round_id} is superseded by {lid}. '
+    elif not round_id:
+        lead = 'Selecting a case needs an argued or declined gate round. '
+    if not latest['declined'] and latest['status'] == 'open':
+        raise ValueError(lead + f'Round {lid} has no evidence yet: save the strongest counter-evidence under market_research/ '
+                         f'and run `python3 scripts/sparring.py reveal {where} --round {lid} '
+                         f'--result "<what the evidence says>" --source <saved file>`.')
+    if not latest['declined'] and latest['status'] == 'revealed':
+        raise ValueError(lead + f'Round {lid} is revealed but not closed: ask the founder and run `python3 scripts/sparring.py '
+                         f'close {where} --round {lid} --decision <continue|change|stop> --reason "<founder reason>"`.')
+    if read_project(args.workspace).get('used_gate_rounds', {}).get(case) == lid:
+        raise ValueError(lead + f'Round {lid} already supported a selection of {case}. ' + offer)
+    try:
+        sparring.gate_ready(args.workspace, case, lid)
+    except ValueError as exc:
+        raise ValueError(lead + f'{exc}. ' + offer) from exc
+    if given is not latest:
+        raise ValueError(lead + f'Round {lid} can be used: repeat the select command with `--gate-round {lid}`.')
+    return f'Argument declined in {lid}.' if latest['declined'] else f'Argued in {lid}.'
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['init', 'add', 'rename', 'select', 'clear', 'correct', 'recover', 'show', 'appraise', 'plan', 'insights', 'record-question', 'register-research', 'assumptions', 'experiment-plan', 'experiment-approve', 'experiment-start', 'experiment-close', 'prepare-appraisal', 'prepare-plan', 'case-plan', 'prepare-case-plan'])
@@ -1716,21 +1861,43 @@ def main(argv=None):
     parser.add_argument('--decision-id', default='')
     parser.add_argument('--reason', default='')
     parser.add_argument('--source', default=None)
+    parser.add_argument('--gate-round', default=None, help='Closed or declined sparring gate round (select only).')
     parser.add_argument('--experiment', default='', help='Experiment card id for approve, start and close.')
     parser.add_argument('--input', type=Path, help='Authored appraisal or structured strategy JSON; results are calculated.')
     parser.add_argument('--out', type=Path, help='Fresh directory for exact rendered review bundle.')
     args = parser.parse_args(argv)
     try:
+        shown_workspace = args.workspace
+        if args.gate_round is not None and args.action != 'select':
+            raise ValueError('--gate-round applies only to select')
         if args.action not in {'recover', 'show'} and (args.workspace / PROJECT).exists() and load(args.workspace / PROJECT).get('controller_kind') == 'umbrella':
             args.workspace = safe(args.workspace, read_project(args.workspace)['subprojects']['business']['path'])
         if args.action == 'init':
+            from scripts import project_repo
+            created = project_repo.new_project(args.workspace)
             initialize(args.workspace, args.title or args.workspace.name)
+            project_repo.ensure_repository(created)
         elif args.action == 'add':
             add_case(args.workspace, args.case, args.title or args.case)
         elif args.action == 'rename':
             rename_case(args.workspace, args.case, args.title, args.decision_id, args.reason)
         elif args.action in {'select', 'clear'}:
-            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id, args.reason)
+            reason = args.reason.strip()
+            if not reason:
+                raise ValueError('decision reason required')
+            gate_round = None
+            if args.action == 'select':
+                if not args.case:
+                    raise ValueError('--case is required for select')
+                resolve(args.workspace, args.case)
+                if read_project(args.workspace).get('last_selection_decision_id') != args.decision_id:
+                    if safe(args.workspace, f'history/decisions/{args.decision_id}.md').exists():
+                        raise ValueError(f'Decision ID {args.decision_id} was used by an earlier decision. Choose a new --decision-id.')
+                    note = _gate_note(args, shown_workspace)
+                    reason = reason + ('' if reason[-1] in '.!?' else '.') + ' ' + note
+                    gate_round = args.gate_round
+            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id,
+                   reason, gate_round)
         elif args.action == 'correct':
             correct(args.workspace, [args.case] if args.case else [], args.reason, args.decision_id, source_path=args.source)
         elif args.action == 'recover':
@@ -1752,7 +1919,11 @@ def main(argv=None):
                 raise ValueError('--input required')
             print(experiment_plan(args.workspace, args.case, load(args.input), args.decision_id, args.reason)['id'])
         elif args.action in {'experiment-approve', 'experiment-start'}:
-            print(experiment_transition(args.workspace, args.case, args.experiment, args.action.split('-')[1], args.decision_id, args.reason)['status'])
+            card = experiment_transition(args.workspace, args.case, args.experiment, args.action.split('-')[1], args.decision_id, args.reason)
+            print(card['status'])
+            if args.action == 'experiment-approve':
+                for line in _approval_lines(args.workspace, args.case, card):
+                    print(line)
         elif args.action == 'experiment-close':
             if args.input is None:
                 raise ValueError('--input required')
