@@ -64,7 +64,14 @@ def _path(root, case_id):
 
 def read_log(root, case_id):
     root = Path(root).absolute()
-    path = _path(root, case_id)
+    return load_log(_path(root, case_id), case_id)
+
+
+def load_log(path, case_id):
+    """Read and validate one log file without locks or writes; a missing file is an empty log."""
+    path = Path(path)
+    if not isinstance(case_id, str) or not case_id.strip():
+        raise ValueError('case id must be non-empty')
     if not path.exists():
         return _empty(case_id)
     try:

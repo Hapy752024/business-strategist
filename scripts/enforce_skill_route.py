@@ -154,7 +154,7 @@ def check_dispatch(event: dict) -> dict:
         checkpoint['compact_summary'] = ''
         write_state(checkpoint_path, checkpoint)
     context = 'Route checked against current policy: ' + json.dumps(packet, sort_keys=True)
-    extra = sparring_text(packet, case_id)
+    extra = sparring_text(packet)
     context += '\n' + extra if extra else ''
     if expansion:
         return {'additionalContext': context}
@@ -165,15 +165,16 @@ def check_dispatch(event: dict) -> dict:
     return output
 
 
-def sparring_text(packet: dict, case_id: str, today: date | None = None) -> str:
-    """One line of sparring status for the case in use; '' without a case. Never raises."""
+def sparring_text(packet: dict, today: date | None = None) -> str:
+    """One line of sparring status for the case the router resolved; '' without one. Never raises, never locks."""
     context = packet.get('case_context')
-    if not case_id or not isinstance(context, dict):
+    case_id = context.get('case_id') if isinstance(context, dict) else ''
+    if not case_id or not isinstance(case_id, str):
         return ''
     head = f'Sparring for case {case_id}: '
     try:
         from scripts import sparring
-        log = sparring.read_log(context['project_root'], case_id)
+        log = sparring.load_log(Path(context['output_root']) / sparring.LOG, case_id)
         today = today or date.today()
         rounds = sum(r['status'] != 'closed' for r in log['rounds'])
         due = sum(c['status'] == 'open' and date.fromisoformat(c['due']) <= today for c in log['commitments'])
