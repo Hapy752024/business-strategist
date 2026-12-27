@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 import tempfile
 import time
@@ -523,7 +524,7 @@ def migrate(root, mapping, decision_id, reason, *, fault=None):
             decision_id=decision_id, reason=reason, affected=list(mapping), fault=fault, allow_legacy=True)
 
 
-def select(root, case_id, configuration, decision_id, reason):
+def select(root, case_id, configuration, decision_id, reason, gate_round=None):
     m = read_project(root)
     if m.get('last_selection_decision_id') == decision_id:
         if (not case_id and m['selection'] is None) or (m['selection'] and m['selection']['case_id'] == case_id and m['selection']['configuration'] == configuration):
@@ -533,7 +534,14 @@ def select(root, case_id, configuration, decision_id, reason):
         resolve(root, case_id)
         if not configuration.strip():
             raise ValueError('execution configuration required')
+    used = dict(m.get('used_gate_rounds', {}))
+    if case_id and gate_round:
+        if used.get(case_id) == gate_round:
+            raise ValueError(f'gate round {gate_round} already supported a selection of {case_id}')
+        used[case_id] = gate_round
     updated = copy.deepcopy(m)
+    if used:
+        updated['used_gate_rounds'] = used
     updated['selection_generation'] += 1
     updated['last_selection_decision_id'] = decision_id
     updated['selection'] = {'case_id': case_id, 'configuration': configuration,
@@ -1706,20 +1714,41 @@ def correct(root, case_ids, reason, decision_id, *, source_path=None):
             reason=reason, affected=sorted(targets))
 
 
+def gate_commands(workspace, case_id):
+    """Complete sparring commands (placeholders in angle brackets) for starting or declining a gate."""
+    where = f'--workspace {shlex.quote(str(workspace))} --case {shlex.quote(case_id)}'
+    return (f'python3 scripts/sparring.py open {where} --kind gate --question "<question>" --position "<position>" '
+            f'--stop-condition "<stop condition>"',
+            f'python3 scripts/sparring.py decline-gate {where} --reason "<founder reason>"')
+
+
 def _gate_note(args, shown):
     """Check the sparring gate before select writes anything; return the sentence for the decision reason."""
     from scripts import sparring  # sparring imports this module
-    where = f'--workspace {shown} --case {args.case}'
-    how = (f'Run `python3 scripts/sparring.py open {where} --kind gate --question "<question>" --position "<position>" '
-           f'--stop-condition "<stop condition>"` and argue it, or `python3 scripts/sparring.py decline-gate {where} '
-           f'--reason "<founder reason>"`, then repeat select with `--gate-round R-00N`.')
-    if not args.gate_round:
-        raise ValueError('Selecting a case needs an argued or declined gate round. ' + how)
+    case, round_id = args.case, args.gate_round
+    where = f'--workspace {shlex.quote(str(shown))} --case {shlex.quote(case)}'
+    opener, decliner = gate_commands(shown, case)
+    offer = f'Open a new gate with `{opener}` or decline it with `{decliner}`, then select with the round it prints.'
+    if not round_id:
+        raise ValueError('Selecting a case needs an argued or declined gate round. ' + offer)
+    rounds = sparring.read_log(args.workspace, case)['rounds']
+    record = next((r for r in rounds if r['id'] == round_id and r['kind'] == 'gate'), None)
+    if record is None:
+        raise ValueError(f'{case} has no gate round {round_id}. ' + offer)
+    if read_project(args.workspace).get('used_gate_rounds', {}).get(case) == round_id:
+        raise ValueError(f'Gate round {round_id} already supported a selection of {case}. ' + offer)
+    if not record['declined'] and record['status'] == 'open':
+        raise ValueError(f'Gate round {round_id} has no evidence yet. Save the strongest counter-evidence under market_research/ '
+                         f'and run `python3 scripts/sparring.py reveal {where} --round {round_id} '
+                         f'--result "<what the evidence says>" --source <saved file>`.')
+    if not record['declined'] and record['status'] == 'revealed':
+        raise ValueError(f'Gate round {round_id} is revealed but not closed. Ask the founder and run `python3 scripts/sparring.py '
+                         f'close {where} --round {round_id} --decision <continue|change|stop> --reason "<founder reason>"`.')
     try:
-        record = sparring.gate_ready(args.workspace, args.case, args.gate_round)
-    except (ValueError, KeyError) as exc:
-        raise ValueError(f'{exc}. ' + how) from exc
-    return (f'Argument declined in {record["id"]}.' if record.get('declined') else f'Argued in {record["id"]}.')
+        sparring.gate_ready(args.workspace, case, round_id)
+    except ValueError as exc:
+        raise ValueError(f'{exc}. ' + offer) from exc
+    return f'Argument declined in {round_id}.' if record['declined'] else f'Argued in {round_id}.'
 
 
 def main(argv=None):
@@ -1750,11 +1779,20 @@ def main(argv=None):
         elif args.action == 'rename':
             rename_case(args.workspace, args.case, args.title, args.decision_id, args.reason)
         elif args.action in {'select', 'clear'}:
-            reason = args.reason
-            repeat = read_project(args.workspace).get('last_selection_decision_id') == args.decision_id
-            if args.action == 'select' and not repeat:
-                reason += ' ' + _gate_note(args, shown_workspace)
-            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id, reason)
+            reason = args.reason.strip()
+            if not reason:
+                raise ValueError('decision reason required')
+            gate_round = None
+            if args.action == 'select':
+                if not args.case:
+                    raise ValueError('--case is required for select')
+                resolve(args.workspace, args.case)
+                if read_project(args.workspace).get('last_selection_decision_id') != args.decision_id:
+                    note = _gate_note(args, shown_workspace)
+                    reason = reason + ('' if reason[-1] in '.!?' else '.') + ' ' + note
+                    gate_round = args.gate_round
+            select(args.workspace, args.case if args.action == 'select' else '', args.configuration, args.decision_id,
+                   reason, gate_round)
         elif args.action == 'correct':
             correct(args.workspace, [args.case] if args.case else [], args.reason, args.decision_id, source_path=args.source)
         elif args.action == 'recover':

@@ -169,6 +169,13 @@
     "last_selection_decision_id": {
       "type": "string"
     },
+    "used_gate_rounds": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^R-[0-9]{3,}$"
+      }
+    },
     "controller_kind": {
       "enum": [
         "business",
